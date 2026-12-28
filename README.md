@@ -1,6 +1,6 @@
 # eider-kv
 
-A persistent, embedded, ordered key-value store for [Eider](https://github.com/klxdev/eider-lang) (eider-lang #232). Keys and values are byte strings. The store lives in one directory, in the process that opens it. Pure Eider on `std`: no C code and no FFI.
+A persistent, embedded, ordered key-value store for [Eider](https://github.com/eider-lang/eider-lang) (eider-lang #232). Keys and values are byte strings. The store lives in one directory, in the process that opens it. Pure Eider on `std`: no C code and no FFI.
 
 - **Ordered keys**: range and prefix scans, forward and reverse, with a limit; cursors for long ranges.
 - **Atomic batches**: up to 1024 puts, deletes and checks in one write that is applied as a whole or not at all, also after a crash.
@@ -535,7 +535,7 @@ The tests:
 
 The tests keep their stores under `target/` unless `KV_TEST_DIR` names another directory. The crash and model tests open stores several thousand times; they take about 10 seconds each on a local file system and a few minutes when `target/` is on a slow network mount. `KV_TEST_DIR` is for that case.
 
-The scripts use the toolchain [`eider`](https://github.com/klxdev/eider-lang/blob/main/docs/site/tooling/eider.md) picks: `$EIDER_TOOLCHAIN` (an installed toolchain's directory, or an eider-lang checkout for unreleased work), else the installed release for `eider.toml`'s `eider = "0.11"`. Without either they stop with exit 2 and say so. The package has no dependencies beyond the toolchain's `core` and `std`.
+The scripts use the toolchain [`eider`](https://github.com/eider-lang/eider-lang/blob/main/docs/site/tooling/eider.md) picks: `$EIDER_TOOLCHAIN` (an installed toolchain's directory, or an eider-lang checkout for unreleased work), else the installed release for `eider.toml`'s `eider = "0.11"`. Without either they stop with exit 2 and say so. The package has no dependencies beyond the toolchain's `core` and `std`.
 
 The modules: `kv.ei` (the API, the writer, recovery, compaction, transactions), `rescue.ei` (`salvage`'s reading of a damaged file; not part of the API), `tree.ei` (the B+tree: lookups and scans on encoded nodes, the changes of one batch, the bottom-up builder, the audit of `check`), `format.ei` (bytes: checksums, header, records, nodes, the commit record), `keys.ei` (`kv.keys`), `file.ei` (the file operations the store uses, each either the operating system's or, for the tests, a simulated disk with faults and power losses; not part of the API). `tests/oracle.ei` is the salvage tests' model of a store's history, and `tools/salvage.ei` the command-line program.
 
