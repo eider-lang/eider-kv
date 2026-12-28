@@ -1,5 +1,5 @@
 //! kv.rescue: reading what is left of a damaged store's file into a new file. Internal to
-//! the package: `kv.salvage` is the API, and README.md ("Salvage") says what it promises.
+//! the package: `kv.salvage` is the API, and docs/reference.md ("Salvage") says what it promises.
 //!
 //! The file is records with a checksum each (kv.format), and a record is used here only
 //! when its checksum holds, so nothing that is copied was ever anything but what the store

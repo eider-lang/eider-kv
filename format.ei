@@ -1,5 +1,5 @@
 //! kv.format: the bytes of a store's file. Internal to the package: `kv` is the API, and
-//! README.md ("File format") describes the layout in prose.
+//! docs/reference.md ("The file format") describes the layout in prose.
 //!
 //! The file is a 64-byte header followed by records, back to back, and is only ever
 //! appended to. A record is

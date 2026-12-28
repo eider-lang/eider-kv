@@ -1,5 +1,5 @@
 //! kv: a persistent, embedded, ordered key-value store. Keys and values are byte strings;
-//! keys are kept in bytewise order. README.md has the guarantees, the limits and the file
+//! keys are kept in bytewise order. docs/reference.md has the guarantees, the limits and the file
 //! format; this comment is the map of the API.
 //!
 //! - `open(dir, options())` gives a `Store`: a handle that tasks and threads share (bind
@@ -824,7 +824,7 @@ impl Store {
 // nothing is locked while a transaction is open, and a transaction that loses returns
 // `Conflict` and has changed nothing.
 
-/// What a transaction's commit checks (README, "Transactions", has the precise rules).
+/// What a transaction's commit checks (docs/reference.md, "Transactions", has the precise rules).
 /// - `Serializable`: everything the transaction read from the store is as it was read:
 ///   every key that `get` or `version` looked at has the version it had, and every `scan`
 ///   would return the same keys and versions. A transaction that commits is then
@@ -1106,7 +1106,7 @@ pub type Lost = { lo: List[u8], bounded: bool, hi: List[u8], sequence: u64, entr
 ///   record holds with it.
 /// - `history_verified`: every block between the salvaged write and the last fsync it
 ///   knows of is tied to it by the commit records' sums. When false, a block in that part
-///   of the file is damaged in a way that hides which write it belonged to (README,
+///   of the file is damaged in a way that hides which write it belonged to (docs/reference.md,
 ///   "Salvage", says what that can mean after a power loss).
 /// - `unordered`: entries left out because their key was not above the one before
 ///   (records that pass their checksums and do not form a tree; never seen).
@@ -1125,7 +1125,7 @@ impl Salvage {
 /// and is not there at all when it returns an error. Entries keep their versions.
 ///
 /// Every entry in the new store was written to `src` with that key, value and version:
-/// each record it is read from passes its checksum. README.md ("Salvage") has the rest:
+/// each record it is read from passes its checksum. docs/reference.md ("Salvage") has the rest:
 /// which state is salvaged, what fills a lost range, and what cannot be recovered (above
 /// all: a file whose header has lost its salt).
 pub fn salvage(src: List[u8], dst: List[u8]) -> Result[Salvage, Error] uses fs, io, clock {

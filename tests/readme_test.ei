@@ -1,5 +1,7 @@
-//! The examples of README.md: each code block there is a part of this file, character for
-//! character. Run on a store under target/.
+//! The examples of docs/reference.md: each code block there is a part of this file, character
+//! for character ("Transactions" and "Salvage" are in readme_more_test.ei). The functions of
+//! README.md's examples are here and there too; only their `main`s are not. Run on a store
+//! under target/.
 
 import std.fs
 import kv

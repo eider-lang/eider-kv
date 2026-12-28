@@ -1,5 +1,5 @@
 // salvage: copies what can still be verified of a damaged store into a new one and says
-// what was lost (`kv.salvage`; README.md, "Salvage").
+// what was lost (`kv.salvage`; docs/reference.md, "Salvage").
 //
 //   eider eiderc build tools/salvage.ei -o target/salvage && target/salvage <damaged dir> <new dir>
 //

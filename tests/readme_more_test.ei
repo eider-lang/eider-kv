@@ -1,6 +1,6 @@
-//! The examples of README.md's sections "Transactions" and "Salvage": each code block
+//! The examples of docs/reference.md's sections "Transactions" and "Salvage": each code block
 //! there is a part of this file, character for character. (The other examples are in
-//! readme_test.ei.) Run on stores under target/.
+//! readme_test.ei; README.md's `transfer` is here.) Run on stores under target/.
 
 import std.bytes
 import std.fs
