@@ -3,6 +3,10 @@
 eider-kv's versions (semver). Before 1.0 the MAJOR.MINOR is the Eider toolchain's it goes
 with (`eider` in eider.toml), the PATCH its own.
 
+## 0.11.0
+
+For Eider 0.11: the version and the `eider` series move to 0.11 with the toolchain; no source changes.
+
 ## 0.10.2
 
 Additions; every 0.10.1 function keeps its signature and its behaviour, and the file format is unchanged (0.10.0, 0.10.1 and 0.10.2 read and write each other's stores). More follow-ups of eider-lang #275.
