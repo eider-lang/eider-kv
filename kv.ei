@@ -33,6 +33,7 @@ import std.atomic
 import std.bytes
 import std.fd
 import std.fs
+import std.ioerror
 import std.sync
 import std.time
 import kv.file as vfs
@@ -68,7 +69,7 @@ pub const MAX_BATCH_BYTES: usize = 16777216
 ///   what the failed one left unwritten); the store refuses writes, `sync` and `compact`
 ///   until it is opened again, and `close` returns `Failed` too. Reads still work.
 pub type Error =
-    | Io(msg: String)
+    | Io(err: ioerror.Error)
     | Corrupt(msg: String)
     | Conflict(index: usize, version: u64)
     | Invalid(msg: String)
@@ -85,16 +86,16 @@ impl From[tree.Fault] for Error {
     }
 }
 
-impl From[String] for Error {
-    fn from(value: String) -> Error { Io(value) }
+impl From[ioerror.Error] for Error {
+    fn from(value: ioerror.Error) -> Error { Io(value) }
 }
 
 impl Show for Error {
     fn show(self, inout out: String) {
         match self {
-            Io(m) => {
+            Io(e) => {
                 out.push_str("kv: ")
-                out.append(m)
+                out.append(e.message)
             }
             Corrupt(m) => {
                 out.push_str("kv: the file is damaged: ")
@@ -317,7 +318,7 @@ pub(pkg) fn open_with(dir: List[u8], opts: Options, io: vfs.Io) -> Result[Store,
         Never => {}
     }
     if !fs.is_dir(dir) {
-        if !opts.create { return Err(Io(String.from("no store: the directory does not exist"))) }
+        if !opts.create { return Err(Io(ioerror.new(ioerror.NotFound, "no store: the directory does not exist"))) }
         fs.mkdir_all(dir)?
     }
     let lf = vfs.open(io, child(dir, "LOCK"), fd.READ_WRITE | fd.CREATE, 420)?
@@ -327,7 +328,7 @@ pub(pkg) fn open_with(dir: List[u8], opts: Options, io: vfs.Io) -> Result[Store,
     // an interrupted compaction leaves its unfinished file behind
     vfs.remove(io, child(dir, "data.tmp"))?
     let path = child(dir, "data")
-    if !opts.create && !fs.exists(path) { return Err(Io(String.from("no store: the directory has no data file"))) }
+    if !opts.create && !fs.exists(path) { return Err(Io(ioerror.new(ioerror.NotFound, "no store: the directory has no data file"))) }
     let n = vfs.open(io, path, fd.READ_WRITE | fd.CREATE, 420)?
     let file = file_of(n)
     let mut size = vfs.size(io, n)?
@@ -370,7 +371,7 @@ pub(pkg) fn open_with(dir: List[u8], opts: Options, io: vfs.Io) -> Result[Store,
     while at < end {
         let want = if end - at > REWRITE { REWRITE } else { end - at }
         let part = tree.read_exact(io, n, at, want as usize)?
-        if (part.len() as u64) != want { return Err(Io(String.from("the file changed while it was opened"))) }
+        if (part.len() as u64) != want { return Err(Io(ioerror.new(ioerror.InvalidData, "the file changed while it was opened"))) }
         tree.write_exact(io, n, part, at)?
         at += want
     }
@@ -406,16 +407,16 @@ pub fn open_read_only(dir: List[u8], opts: Options) -> Result[Store, Error] uses
 pub(pkg) fn open_read_only_with(dir: List[u8], opts: Options, io: vfs.Io) -> Result[Store, Error] uses fs, io {
     let lock_path = child(dir, "LOCK")
     let path = child(dir, "data")
-    if !fs.is_dir(dir) { return Err(Io(String.from("no store: the directory does not exist"))) }
-    if !fs.exists(path) { return Err(Io(String.from("no store: the directory has no data file"))) }
-    if !fs.exists(lock_path) { return Err(Io(String.from("no store: the directory has no LOCK file"))) }
+    if !fs.is_dir(dir) { return Err(Io(ioerror.new(ioerror.NotFound, "no store: the directory does not exist"))) }
+    if !fs.exists(path) { return Err(Io(ioerror.new(ioerror.NotFound, "no store: the directory has no data file"))) }
+    if !fs.exists(lock_path) { return Err(Io(ioerror.new(ioerror.NotFound, "no store: the directory has no LOCK file"))) }
     let lf = vfs.open(io, lock_path, fd.READ, 0)?
     let lockfile = Mutex.new(fd.own(lf))
     if !vfs.lock(io, lf, false)? { return Err(Locked) }
     let n = vfs.open(io, path, fd.READ, 0)?
     let file = file_of(n)
     let size = vfs.size(io, n)?
-    if size < f.HEADER_LEN { return Err(Io(String.from("no store: the data file has no header yet"))) }
+    if size < f.HEADER_LEN { return Err(Io(ioerror.new(ioerror.NotFound, "no store: the data file has no header yet"))) }
     let head = match f.decode_header(tree.read_exact(io, n, 0, 64)?) {
         Ok(h) => h
         Err(why) => { return Err(Corrupt(String.from(why))) }
@@ -1134,9 +1135,9 @@ pub fn salvage(src: List[u8], dst: List[u8]) -> Result[Salvage, Error] uses fs, 
 
 /// `salvage` with the file operations of `io`.
 pub(pkg) fn salvage_with(src: List[u8], dst: List[u8], io: vfs.Io) -> Result[Salvage, Error] uses fs, io, clock {
-    if !fs.is_dir(src) { return Err(Io(String.from("no store: the directory does not exist"))) }
+    if !fs.is_dir(src) { return Err(Io(ioerror.new(ioerror.NotFound, "no store: the directory does not exist"))) }
     let path = child(src, "data")
-    if !fs.exists(path) { return Err(Io(String.from("no store: the directory has no data file"))) }
+    if !fs.exists(path) { return Err(Io(ioerror.new(ioerror.NotFound, "no store: the directory has no data file"))) }
     // nobody writes the file while it is read; a directory that has lost its LOCK file is read without
     let lock_path = child(src, "LOCK")
     let lf: i32 = if fs.exists(lock_path) { vfs.open(io, lock_path, fd.READ, 0)? } else { -1 }

@@ -346,7 +346,7 @@ What is not promised:
 - `kv.salvage(src, dst) -> Result[Salvage, Error]`. `Salvage`: `sequence`, `expected`, `entries`, `older`, `lost` (a list of `Lost`: `lo`, `bounded`, `hi`, `sequence`, `entries`), `damaged`, `read_errors`, `tail_bytes`, `header_repaired`, `history_verified`, `unordered`; `complete()`.
 - `Query`: `kv.all()`, `kv.range(lo, hi)`, `kv.from(lo)`, `kv.prefix(p)`; `.reversed()`, `.limit(n)`, `.after(key)`, `.before(key)`.
 - `Expect`: `Any`, `Absent`, `Exists`, `Version(v)`. `Sync`: `Always`, `Every(ms)`, `Never`.
-- `Error`: `Io(msg)`, `Corrupt(msg)`, `Conflict(index, version)`, `Invalid(msg)`, `Locked`, `Closed`, `Failed`. It implements `Show`.
+- `Error`: `Io(err)`, `Corrupt(msg)`, `Conflict(index, version)`, `Invalid(msg)`, `Locked`, `Closed`, `Failed`. It implements `Show`. `err` is an `ioerror.Error` of the standard library: `err.kind` says what happened (`ioerror.NoSpace`, `ioerror.NotFound` for a store that is not there), `err.message` is the text.
 - `kv.keys`: `pair`, `partition`, `split`.
 
 Every operation returns a `Result`. Reads need the capability `io`; writes, `open`, `close`, a transaction's `commit` and `salvage` need `fs`, `io` and `clock`. The library starts no thread and no task.

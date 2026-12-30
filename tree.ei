@@ -11,12 +11,13 @@
 //!   and `audit` reads a whole tree and checks it.
 
 import std.bytes
+import std.ioerror
 import kv.file as vfs
 import kv.format as f
 
 /// What reading the file can fail with: the operating system refused (`Disk`), or the
 /// bytes are not what was written (`Damaged`).
-pub(pkg) type Fault = | Disk(msg: String) | Damaged(msg: String)
+pub(pkg) type Fault = | Disk(err: ioerror.Error) | Damaged(msg: String)
 
 fn damaged(what: str, off: u64) -> Fault {
     let mut m = String.from(what)
@@ -112,7 +113,7 @@ pub(pkg) fn write_exact(io: vfs.Io, n: i32, data: List[u8], off: u64) -> Result[
         let r = if done == 0 { vfs.write_at(io, n, data, off) } else { vfs.write_at(io, n, data.slice(done, data.len()), off + (done as u64)) }
         match r {
             Ok(k) => {
-                if k == 0 { return Err(Disk(String.from("write: nothing was written"))) }
+                if k == 0 { return Err(Disk(ioerror.new(ioerror.WriteZero, "write: nothing was written"))) }
                 done += k
             }
             Err(e) => { return Err(Disk(e)) }

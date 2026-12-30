@@ -3,6 +3,11 @@
 eider-kv's versions (semver). Before 1.0 the MAJOR.MINOR is the Eider toolchain's it goes
 with (`eider` in eider.toml), the PATCH its own.
 
+## Unreleased
+
+- **Breaking, for Eider 0.12: `kv.Io` carries the error with its kind**, an `ioerror.Error` instead of a String: `Err(kv.Io(e)) => if e.kind == ioerror.NoSpace { ... }`.
+  The text is `e.message`. A store that is not there is `ioerror.NotFound`.
+
 ## 0.11.1
 
 - **New address: `https://github.com/eider-lang/eider-kv.git`** (it was under `klxdev`; eider-lang#314). A package is known by its address, so change

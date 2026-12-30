@@ -28,6 +28,7 @@
 
 import std.fd
 import std.fs
+import std.ioerror
 import std.random
 import std.time
 
@@ -227,10 +228,9 @@ fn decide(inout s: Sim, kind: i32) -> i32 {
     how
 }
 
-fn refused(what: str, how: i32) -> String {
-    let mut m = String.from(what)
-    if how == HALTED { m.push_str(": the process has stopped (injected)") } else { m.push_str(": Input/output error (injected)") }
-    m
+fn refused(what: str, how: i32) -> ioerror.Error {
+    let why = if how == HALTED { "the process has stopped" } else { "Input/output error" }
+    ioerror.new(ioerror.Other, "{what}: {why} (injected)")
 }
 
 fn find(s: Sim, path: List[u8]) -> i64 {
@@ -296,7 +296,7 @@ fn next_id(inout s: Sim) -> u64 {
 // ---- the operations
 
 /// Opens `path` (`flags` and `mode` as `fd.open`). The caller owns the descriptor.
-pub(pkg) fn open(io: Io, path: List[u8], flags: i32, mode: i32) -> Result[i32, String] uses fs {
+pub(pkg) fn open(io: Io, path: List[u8], flags: i32, mode: i32) -> Result[i32, ioerror.Error] uses fs {
     let m = match io.sim {
         None => { return fd.open(path, flags, mode) }
         Some(m) => m
@@ -334,7 +334,7 @@ pub(pkg) fn open(io: Io, path: List[u8], flags: i32, mode: i32) -> Result[i32, S
     Ok(n)
 }
 
-pub(pkg) fn close(io: Io, n: i32) -> Result[bool, String] uses io {
+pub(pkg) fn close(io: Io, n: i32) -> Result[bool, ioerror.Error] uses io {
     match io.sim {
         Some(m) => { m.modify(|inout s: Sim| -> bool { s.fds.remove(n) }) }
         None => {}
@@ -343,7 +343,7 @@ pub(pkg) fn close(io: Io, n: i32) -> Result[bool, String] uses io {
 }
 
 /// Up to `max` bytes at `off`; empty at the end of the file.
-pub(pkg) fn read_at(io: Io, n: i32, max: usize, off: u64) -> Result[List[u8], String] uses io {
+pub(pkg) fn read_at(io: Io, n: i32, max: usize, off: u64) -> Result[List[u8], ioerror.Error] uses io {
     let m = match io.sim {
         None => { return fd.read_at(n, max as i64, off as i64) }
         Some(m) => m
@@ -355,7 +355,7 @@ pub(pkg) fn read_at(io: Io, n: i32, max: usize, off: u64) -> Result[List[u8], St
 }
 
 /// Writes `data` at `off`; the number of bytes written, which may be fewer.
-pub(pkg) fn write_at(io: Io, n: i32, data: List[u8], off: u64) -> Result[usize, String] uses io {
+pub(pkg) fn write_at(io: Io, n: i32, data: List[u8], off: u64) -> Result[usize, ioerror.Error] uses io {
     let m = match io.sim {
         None => {
             let k = fd.write_at(n, data, off as i64)?
@@ -364,7 +364,7 @@ pub(pkg) fn write_at(io: Io, n: i32, data: List[u8], off: u64) -> Result[usize, 
         Some(m) => m
     }
     let how = m.modify(|inout s: Sim| -> i32 { decide(inout s, WRITE) })
-    if how == FULL { return Err(String.from("write: No space left on device (injected)")) }
+    if how == FULL { return Err(ioerror.new(ioerror.NoSpace, "write: No space left on device (injected)")) }
     if how == FAIL || how == HALTED { return Err(refused("write", how)) }
     let part = if how == SHORT && data.len() > 1 { data.slice(0, data.len() / 2) } else { data }
     let k = fd.write_at(n, part, off as i64)?
@@ -385,7 +385,7 @@ pub(pkg) fn write_at(io: Io, n: i32, data: List[u8], off: u64) -> Result[usize, 
 
 /// fsync (`data_only`: fdatasync). An error means that what was written since the last
 /// successful sync may never reach the disk, whatever a later sync says.
-pub(pkg) fn sync(io: Io, n: i32, data_only: bool) -> Result[bool, String] uses fs, clock {
+pub(pkg) fn sync(io: Io, n: i32, data_only: bool) -> Result[bool, ioerror.Error] uses fs, clock {
     let m = match io.sim {
         None => { return if data_only { fd.sync_data(n) } else { fd.sync(n) } }
         Some(m) => m
@@ -413,7 +413,7 @@ pub(pkg) fn sync(io: Io, n: i32, data_only: bool) -> Result[bool, String] uses f
     r
 }
 
-pub(pkg) fn truncate(io: Io, n: i32, len: u64) -> Result[bool, String] uses fs {
+pub(pkg) fn truncate(io: Io, n: i32, len: u64) -> Result[bool, ioerror.Error] uses fs {
     let m = match io.sim {
         None => { return fd.truncate(n, len as i64) }
         Some(m) => m
@@ -435,7 +435,7 @@ pub(pkg) fn truncate(io: Io, n: i32, len: u64) -> Result[bool, String] uses fs {
 }
 
 /// The file's length.
-pub(pkg) fn size(io: Io, n: i32) -> Result[u64, String] uses fs {
+pub(pkg) fn size(io: Io, n: i32) -> Result[u64, ioerror.Error] uses fs {
     match io.sim {
         Some(m) => {
             let how = m.modify(|inout s: Sim| -> i32 { decide(inout s, STAT) })
@@ -448,7 +448,7 @@ pub(pkg) fn size(io: Io, n: i32) -> Result[u64, String] uses fs {
 
 /// A lock on the whole file (flock), exclusive or shared, without waiting: false when
 /// another open file holds one that excludes it.
-pub(pkg) fn lock(io: Io, n: i32, exclusive: bool) -> Result[bool, String] uses fs {
+pub(pkg) fn lock(io: Io, n: i32, exclusive: bool) -> Result[bool, ioerror.Error] uses fs {
     match io.sim {
         Some(m) => {
             let how = m.modify(|inout s: Sim| -> i32 { decide(inout s, LOCK) })
@@ -459,7 +459,7 @@ pub(pkg) fn lock(io: Io, n: i32, exclusive: bool) -> Result[bool, String] uses f
     fd.lock(n, exclusive, false)
 }
 
-pub(pkg) fn rename(io: Io, from: List[u8], to: List[u8]) -> Result[bool, String] uses fs {
+pub(pkg) fn rename(io: Io, from: List[u8], to: List[u8]) -> Result[bool, ioerror.Error] uses fs {
     let m = match io.sim {
         None => { return fs.rename(from, to) }
         Some(m) => m
@@ -482,7 +482,7 @@ pub(pkg) fn rename(io: Io, from: List[u8], to: List[u8]) -> Result[bool, String]
 }
 
 /// Removes the file at `path`; one that is not there is not an error.
-pub(pkg) fn remove(io: Io, path: List[u8]) -> Result[bool, String] uses fs {
+pub(pkg) fn remove(io: Io, path: List[u8]) -> Result[bool, ioerror.Error] uses fs {
     let m = match io.sim {
         None => { return fs.remove_all(path) }
         Some(m) => m
@@ -503,7 +503,7 @@ pub(pkg) fn remove(io: Io, path: List[u8]) -> Result[bool, String] uses fs {
 }
 
 /// fsync of the directory `dir`: the names of the files in it are on disk afterwards.
-pub(pkg) fn sync_dir(io: Io, dir: List[u8]) -> Result[bool, String] uses fs, io {
+pub(pkg) fn sync_dir(io: Io, dir: List[u8]) -> Result[bool, ioerror.Error] uses fs, io {
     let mut upto: u64 = 0
     match io.sim {
         Some(m) => {
@@ -537,7 +537,7 @@ pub(pkg) fn sync_dir(io: Io, dir: List[u8]) -> Result[bool, String] uses fs, io 
 
 /// The random number in a new file's header. The Sim gives the same numbers in every run,
 /// so a test's files, and with them the operations recovery makes, are the same each time.
-pub(pkg) fn salt(io: Io) -> Result[u64, String] uses io {
+pub(pkg) fn salt(io: Io) -> Result[u64, ioerror.Error] uses io {
     match io.sim {
         Some(m) => Ok(m.modify(|inout s: Sim| -> u64 { next_id(inout s) *% 11400714785074694791 +% 1 }))
         None => random.next_u64()
