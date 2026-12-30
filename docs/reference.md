@@ -23,7 +23,7 @@ In your package's `eider.toml`:
 ```toml
 [deps.kv]
 git = "https://github.com/eider-lang/eider-kv.git"
-version = "0.11.1"
+version = "0.12.0"
 # files and fsync, descriptor reads and writes, the clock of the Every(ms) sync option
 uses = ["clock", "fs", "io"]
 ```

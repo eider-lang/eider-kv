@@ -1,5 +1,5 @@
 [package]
 name = "kv"
-version = "0.11.1"
-eider = "0.11"
+version = "0.12.0"
+eider = "0.12"
 description = "A persistent embedded ordered key-value store: an append-only copy-on-write B+tree in one file, atomic batches with conditions on per-item versions, range and prefix scans, snapshots, crash recovery"
