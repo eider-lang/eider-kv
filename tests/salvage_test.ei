@@ -19,6 +19,7 @@
 //!   the new store opens, passes `check()`, and has the entries, the versions and the
 //!   sequence the report names.
 
+import kv.file as vfs
 import std.bytes
 import std.fs
 import kv
@@ -139,7 +140,8 @@ fn case(title: str, h: oracle.History, img: List[u8]) uses io, fs, clock {
 /// when that is not 0), with its history.
 fn build(name: str, seed: u64, rounds: u64, space: u64, node_bytes: usize, compact_at: u64) -> (oracle.History, List[u8]) uses io, fs, clock {
     let dir = util.fresh(name)
-    let st = kv.open(dir, opts(node_bytes)).unwrap()
+    // the same number in the file's header in every run, so that the same damage has the same result
+    let st = kv.open_with(dir, opts(node_bytes), vfs.faulty()).unwrap()
     let mut h = oracle.history()
     let mut r = util.rng(seed)
     if compact_at > 0 {
