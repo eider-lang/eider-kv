@@ -5,7 +5,7 @@
 import std.bytes
 import std.fs
 import kv
-import kv.tests.oracle as oracle
+import kv.tests.model as model
 import kv.tests.util as util
 
 fn balance(item: Option[kv.Item]) -> u64 {
@@ -93,10 +93,10 @@ fn run(dir: List[u8], broken: List[u8], fresh: List[u8]) -> Result[bool, kv.Erro
     st.close()?
     // the store with 300 bytes of a leaf of its tree zeroed
     let mut img = fs.read(fs.join(dir, "data".bytes())).unwrap()
-    let (at, last) = oracle.last_commit(img)
-    let leaf = oracle.live(img, last.root).leaves[2]
-    oracle.zero(inout img, leaf.off, leaf.off + 300)
-    oracle.plant(broken, img)
+    let (at, last) = model.last_commit(img)
+    let leaf = model.live(img, last.root).leaves[2]
+    model.zero(inout img, leaf.off, leaf.off + 300)
+    model.plant(broken, img)
     salvaged(broken, fresh)?
     Ok(true)
 }

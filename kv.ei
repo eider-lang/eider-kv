@@ -42,13 +42,13 @@ import kv.rescue
 import kv.tree
 
 /// The longest key, in bytes. Keys may be empty.
-pub const MAX_KEY: usize = 4096
+const MAX_KEY: usize = 4096
 /// The longest value, in bytes (4 MiB).
-pub const MAX_VALUE: usize = 4194304
+const MAX_VALUE: usize = 4194304
 /// The most operations in one batch.
-pub const MAX_BATCH_OPS: usize = 1024
+const MAX_BATCH_OPS: usize = 1024
 /// The most bytes of keys and values in one batch (16 MiB).
-pub const MAX_BATCH_BYTES: usize = 16777216
+const MAX_BATCH_BYTES: usize = 16777216
 
 // ---- errors
 
@@ -68,7 +68,7 @@ pub const MAX_BATCH_BYTES: usize = 16777216
 ///   disk unknown (a failed fsync, above all: a later fsync that succeeds says nothing about
 ///   what the failed one left unwritten); the store refuses writes, `sync` and `compact`
 ///   until it is opened again, and `close` returns `Failed` too. Reads still work.
-pub type Error =
+type Error =
     | Io(err: ioerror.Error)
     | Corrupt(msg: String)
     | Conflict(index: usize, version: u64)
@@ -119,7 +119,7 @@ impl Show for Error {
     }
 }
 
-fn invalid(what: str) -> Error { Invalid(String.from(what)) }
+private fn invalid(what: str) -> Error { Invalid(String.from(what)) }
 
 // ---- options
 
@@ -132,7 +132,7 @@ fn invalid(what: str) -> Error { Invalid(String.from(what)) }
 /// - `Never`: only `sync()`, `compact()` and `close()` sync.
 /// With `Every` and `Never` a crash of the machine can lose the writes since the last
 /// fsync. It loses whole writes from the end, never part of one, and never an earlier one.
-pub type Sync = | Always | Every(ms: i64) | Never
+type Sync = | Always | Every(ms: i64) | Never
 
 /// How to open a store. Start from `options()` and set fields.
 /// - `create`: make the directory and the file when they are missing (else that is an error).
@@ -142,37 +142,37 @@ pub type Sync = | Always | Every(ms: i64) | Never
 /// - `cache_bytes`: memory for cached tree nodes, shared by all users of the store (0: none).
 /// - `auto_compact`: rewrite the file, during a write, when it has reached
 ///   `compact_min_bytes` and less than a third of it is still in use.
-pub type Options = { create: bool, sync: Sync, node_bytes: usize, cache_bytes: usize, auto_compact: bool, compact_min_bytes: u64 }
+type Options = { create: bool, sync: Sync, node_bytes: usize, cache_bytes: usize, auto_compact: bool, compact_min_bytes: u64 }
 
 /// The defaults: create, `Always`, 4096-byte nodes, an 8 MiB cache, compaction from 1 MiB.
-pub fn options() -> Options { Options(true, Always, 4096, 8388608, true, 1048576) }
+fn options() -> Options { Options(true, Always, 4096, 8388608, true, 1048576) }
 
 // ---- reads
 
 /// A value and the version of the write that stored it.
-pub type Item = { value: List[u8], version: u64 }
+type Item = { value: List[u8], version: u64 }
 
 /// A key with its value and version, from a scan.
-pub type Entry = { key: List[u8], value: List[u8], version: u64 }
+type Entry = { key: List[u8], value: List[u8], version: u64 }
 
 /// A range of keys, a direction and a limit, for `scan` and `cursor`: the keys from `lo`
 /// (included) up to `hi` (excluded; no upper end when `bounded` is false), at most `max`
 /// entries, in descending order when `reverse`.
-pub type Query = { lo: List[u8], bounded: bool, hi: List[u8], reverse: bool, max: usize }
+type Query = { lo: List[u8], bounded: bool, hi: List[u8], reverse: bool, max: usize }
 
-const NO_LIMIT: usize = 18446744073709551615
+private const NO_LIMIT: usize = 18446744073709551615
 
 /// Every key.
-pub fn all() -> Query { Query(List.new(), false, List.new(), false, NO_LIMIT) }
+fn all() -> Query { Query(List.new(), false, List.new(), false, NO_LIMIT) }
 
 /// The keys `k` with `lo <= k < hi`.
-pub fn range(lo: List[u8], hi: List[u8]) -> Query { Query(lo, true, hi, false, NO_LIMIT) }
+fn range(lo: List[u8], hi: List[u8]) -> Query { Query(lo, true, hi, false, NO_LIMIT) }
 
 /// The keys `k` with `lo <= k`.
-pub fn from(lo: List[u8]) -> Query { Query(lo, false, List.new(), false, NO_LIMIT) }
+fn from(lo: List[u8]) -> Query { Query(lo, false, List.new(), false, NO_LIMIT) }
 
 /// The keys that start with `p`.
-pub fn prefix(p: List[u8]) -> Query {
+fn prefix(p: List[u8]) -> Query {
     // the upper end: `p` with its last byte that is not 255 raised by one, and cut there
     let mut hi = p.copy()
     while hi.len() > 0 && hi[hi.len() - 1] == 255 { hi.pop() }
@@ -213,17 +213,17 @@ impl Query {
 /// - `Exists`: the key is there.
 /// - `Version(v)`: the key's version is `v`. `Version(0)` is `Absent`, so the version a
 ///   read returned (0 for a missing key) can be given back as it is.
-pub type Expect = | Any | Absent | Exists | Version(v: u64)
+type Expect = | Any | Absent | Exists | Version(v: u64)
 
 /// What an operation of a batch does to its key: `Check` only tests the condition.
-pub type Action = | Put(value: List[u8]) | Delete | Check
+type Action = | Put(value: List[u8]) | Delete | Check
 
-pub type Op = { key: List[u8], action: Action, expect: Expect }
+type Op = { key: List[u8], action: Action, expect: Expect }
 
 /// Operations that are applied together or not at all. A key may appear once.
-pub type Batch = { ops: List[Op] }
+type Batch = { ops: List[Op] }
 
-pub fn batch() -> Batch { Batch(List.new()) }
+fn batch() -> Batch { Batch(List.new()) }
 
 impl Batch {
     fn put(inout self, key: List[u8], value: List[u8]) { self.ops.push(Op(key, Put(value), Any)) }
@@ -246,31 +246,31 @@ impl Batch {
 /// The open file. `own` closes the descriptor when the last holder of the handle goes
 /// (a Mutex is the handle type that is counted across threads; it is never locked), so a
 /// snapshot keeps the file of its moment readable after a compaction replaced it.
-type File = { fd: i32, own: Mutex[fd.Owned] }
+private type File = { fd: i32, own: Mutex[fd.Owned] }
 
-fn file_of(n: i32) -> File { File(n, Mutex.new(fd.own(n))) }
+private fn file_of(n: i32) -> File { File(n, Mutex.new(fd.own(n))) }
 
 /// A state of the store: the file, the root of the tree and the commit's numbers, and the
 /// length of the file up to that commit. The store's `meta` is the one readers start
 /// from; it is replaced as a whole.
-type Meta = { file: File, gen: u64, root: f.Ptr, seq: u64, count: u64, live: u64, size: u64, open: bool }
+private type Meta = { file: File, gen: u64, root: f.Ptr, seq: u64, count: u64, live: u64, size: u64, open: bool }
 
 /// The state after the last block that was written, and how many blocks this handle has
 /// written (the last one's number). Changed only with the writer lock held. With `Always`
 /// it runs ahead of `meta` until an fsync covers it: readers get a state only when it is
 /// on disk. With `Every` and `Never` the two are the same.
-type Tip = { meta: Meta, written: u64 }
+private type Tip = { meta: Meta, written: u64 }
 
 /// What the one writer keeps beside the tip: the last commit record's offset and the time
 /// of the last fsync.
-type Writer = { prev: u64, last_sync: i64 }
+private type Writer = { prev: u64, last_sync: i64 }
 
 /// The fsync side: the number of the last block that is synced and published, whether
 /// someone is syncing (or replacing the file) right now, and the Parkers of those who wait
 /// for that to end. The Lock around it is held for a moment only, never during an fsync.
-type Syncer = { done: u64, busy: bool, waiters: List[sync.Parker] }
+private type Syncer = { done: u64, busy: bool, waiters: List[sync.Parker] }
 
-type Config = { io: vfs.Io, read_only: bool, dir: List[u8], node_bytes: usize, inline_max: usize, salt: u64, sync: Sync, auto_compact: bool, compact_min: u64 }
+private type Config = { io: vfs.Io, read_only: bool, dir: List[u8], node_bytes: usize, inline_max: usize, salt: u64, sync: Sync, auto_compact: bool, compact_min: u64 }
 
 /// An open store. A handle: binding it, passing it and capturing it in a spawned closure
 /// all give the same store.
@@ -279,36 +279,36 @@ type Config = { io: vfs.Io, read_only: bool, dir: List[u8], node_bytes: usize, i
 /// `done` mirrors the syncer's number, `synced` is the offset up to which the current file
 /// is known to be on disk, `failed` is set for good when a write or an fsync left the file
 /// in an unknown state, `errors` counts failed automatic compactions.)
-pub type Store = { meta: Mutex[Meta], writer: sync.Lock[Writer], cache: tree.Cache, cfg: Config, lockfile: Mutex[fd.Owned], tip: Mutex[Tip], syncer: sync.Lock[Syncer], done: atomic.Atomic, synced: atomic.Atomic, failed: atomic.Atomic, errors: atomic.Atomic }
+type Store = { meta: Mutex[Meta], writer: sync.Lock[Writer], cache: tree.Cache, cfg: Config, lockfile: Mutex[fd.Owned], tip: Mutex[Tip], syncer: sync.Lock[Syncer], done: atomic.Atomic, synced: atomic.Atomic, failed: atomic.Atomic, errors: atomic.Atomic }
 
-fn store_of(meta: Meta, prev: u64, last_sync: i64, cache: tree.Cache, cfg: Config, lockfile: Mutex[fd.Owned]) -> Store {
+private fn store_of(meta: Meta, prev: u64, last_sync: i64, cache: tree.Cache, cfg: Config, lockfile: Mutex[fd.Owned]) -> Store {
     Store(Mutex.new(meta), sync.lock(Writer(prev, last_sync)), cache, cfg, lockfile, Mutex.new(Tip(meta, 0)), sync.lock(Syncer(0, false, List.new())), atomic.new(0), atomic.new(meta.size as i64), atomic.new(0), atomic.new(0))
 }
 
 /// The state of a store at one moment: the reads of `Store`, unaffected by later writes.
 /// It costs nothing to keep except after a compaction, when it keeps the replaced file's
 /// disk space until it is dropped. It stays usable after the store is closed.
-pub type Snapshot = { file: File, src: tree.Source, root: f.Ptr, seq: u64, count: u64 }
+type Snapshot = { file: File, src: tree.Source, root: f.Ptr, seq: u64, count: u64 }
 
 /// What `stats` reports: the sequence (the version of the last write), the number of
 /// entries, the file's size, the bytes of it that the current tree uses, how often the
 /// file was compacted since it was opened, and how often an automatic compaction failed.
-pub type Stats = { sequence: u64, entries: u64, file_bytes: u64, live_bytes: u64, compactions: u64, compact_errors: u64 }
+type Stats = { sequence: u64, entries: u64, file_bytes: u64, live_bytes: u64, compactions: u64, compact_errors: u64 }
 
 /// What `check` found in a sound store: the records it read and the tree's height.
-pub type Report = { nodes: u64, values: u64, entries: u64, bytes: u64, height: usize }
+type Report = { nodes: u64, values: u64, entries: u64, bytes: u64, height: usize }
 
-fn child(dir: List[u8], name: str) -> List[u8] { fs.join(dir, name.bytes()) }
+private fn child(dir: List[u8], name: str) -> List[u8] { fs.join(dir, name.bytes()) }
 
 /// Opens the store in the directory `dir`, creating it when `opts.create` says so. The
 /// directory holds the file `data` and a `LOCK` file that keeps a second `open` out
 /// (`Locked`). Recovery runs here: the file is cut back to its last complete write.
-pub fn open(dir: List[u8], opts: Options) -> Result[Store, Error] uses fs, io, clock {
+fn open(dir: List[u8], opts: Options) -> Result[Store, Error] uses fs, io, clock {
     open_with(dir, opts, vfs.real())
 }
 
 /// `open` with the file operations of `io` (kv.file: the tests' way to make them fail).
-pub(pkg) fn open_with(dir: List[u8], opts: Options, io: vfs.Io) -> Result[Store, Error] uses fs, io, clock {
+internal fn open_with(dir: List[u8], opts: Options, io: vfs.Io) -> Result[Store, Error] uses fs, io, clock {
     if opts.node_bytes < 256 || opts.node_bytes > 16384 { return Err(invalid("node_bytes must be 256 to 16384")) }
     match opts.sync {
         Every(ms) => {
@@ -399,12 +399,12 @@ pub(pkg) fn open_with(dir: List[u8], opts: Options, io: vfs.Io) -> Result[Store,
 /// not change, because `open` is refused with `Locked` while one of them is open, and
 /// this is refused with `Locked` while an `open` holds the store. A directory that `open`
 /// never made a store in (no `LOCK`, no `data`, or a `data` without a whole header) is `Io`.
-pub fn open_read_only(dir: List[u8], opts: Options) -> Result[Store, Error] uses fs, io {
+fn open_read_only(dir: List[u8], opts: Options) -> Result[Store, Error] uses fs, io {
     open_read_only_with(dir, opts, vfs.real())
 }
 
 /// `open_read_only` with the file operations of `io`.
-pub(pkg) fn open_read_only_with(dir: List[u8], opts: Options, io: vfs.Io) -> Result[Store, Error] uses fs, io {
+internal fn open_read_only_with(dir: List[u8], opts: Options, io: vfs.Io) -> Result[Store, Error] uses fs, io {
     let lock_path = child(dir, "LOCK")
     let path = child(dir, "data")
     if !fs.is_dir(dir) { return Err(Io(ioerror.new(ioerror.NotFound, "no store: the directory does not exist"))) }
@@ -432,10 +432,10 @@ pub(pkg) fn open_read_only_with(dir: List[u8], opts: Options, io: vfs.Io) -> Res
     Ok(store_of(meta, found.at, 0, cache, cfg, lockfile))
 }
 
-fn read_only() -> Error { invalid("the store is open read-only") }
+private fn read_only() -> Error { invalid("the store is open read-only") }
 
 /// How much of the unsynced end of the file `open` writes again at a time.
-const REWRITE: u64 = 1048576
+private const REWRITE: u64 = 1048576
 
 // ---- recovery
 //
@@ -448,11 +448,11 @@ const REWRITE: u64 = 1048576
 // over and the search goes on before it.
 
 /// A commit record and its offset (0: the file has none, the store is empty).
-type Found = { at: u64, c: f.Commit }
+private type Found = { at: u64, c: f.Commit }
 
-fn no_commit() -> Found { Found(0, f.Commit(0, f.none(), 0, 0, f.HEADER_LEN, 0, f.HEADER_LEN)) }
+private fn no_commit() -> Found { Found(0, f.Commit(0, f.none(), 0, 0, f.HEADER_LEN, 0, f.HEADER_LEN)) }
 
-fn recover(src: tree.Source, size: u64) -> Result[Found, Error] uses io {
+private fn recover(src: tree.Source, size: u64) -> Result[Found, Error] uses io {
     let mut limit = size.copy()
     while true {
         let cand = last_commit(src, limit)?
@@ -484,10 +484,10 @@ fn recover(src: tree.Source, size: u64) -> Result[Found, Error] uses io {
     Ok(no_commit())
 }
 
-const SCAN: u64 = 65536
+private const SCAN: u64 = 65536
 
 /// The last commit record that ends at or before `limit` and whose block is whole.
-fn last_commit(src: tree.Source, limit: u64) -> Result[Found, Error] uses io {
+private fn last_commit(src: tree.Source, limit: u64) -> Result[Found, Error] uses io {
     let mark = f.end_mark()
     let floor = f.HEADER_LEN + f.COMMIT_LEN
     let mut hi = limit.copy()
@@ -516,7 +516,7 @@ fn last_commit(src: tree.Source, limit: u64) -> Result[Found, Error] uses io {
 }
 
 /// The commit record at `at`, if there is one there and its block is whole.
-fn commit_at(src: tree.Source, at: u64) -> Result[Option[f.Commit], Error] uses io {
+private fn commit_at(src: tree.Source, at: u64) -> Result[Option[f.Commit], Error] uses io {
     let rec = tree.read_exact(src.io, src.fd, at, f.COMMIT_LEN as usize)?
     let c = match f.decode_commit(rec) {
         Some(c) => c
@@ -560,11 +560,11 @@ fn commit_at(src: tree.Source, at: u64) -> Result[Option[f.Commit], Error] uses 
 
 // ---- reading
 
-fn hit_entry(src: tree.Source, h: tree.Hit) -> Result[Entry, Error] uses io {
+private fn hit_entry(src: tree.Source, h: tree.Hit) -> Result[Entry, Error] uses io {
     Ok(Entry(h.key, tree.value_of(src, h.val)?, h.ver))
 }
 
-fn span(q: Query) -> tree.Span { tree.Span(q.lo, q.bounded, q.hi, q.reverse, q.max) }
+private fn span(q: Query) -> tree.Span { tree.Span(q.lo, q.bounded, q.hi, q.reverse, q.max) }
 
 impl Snapshot {
     /// The value and version of `key`, or `None`.
@@ -606,9 +606,9 @@ impl Snapshot {
 /// A scan in progress over a snapshot: `next()` gives the entries in the query's order
 /// and `None` after the last. It reads `PAGE` entries at a time, so its memory does not
 /// grow with the range.
-pub type Cursor = { snap: Snapshot, q: Query, page: List[Entry], at: usize, done: bool }
+type Cursor = { snap: Snapshot, q: Query, page: List[Entry], at: usize, done: bool }
 
-const PAGE: usize = 64
+private const PAGE: usize = 64
 
 impl Cursor {
     fn next(inout self) -> Result[Option[Entry], Error] uses io {
@@ -631,9 +631,9 @@ impl Cursor {
     }
 }
 
-fn source(st: Store, m: Meta) -> tree.Source { tree.Source(st.cfg.io, m.file.fd, m.gen, st.cfg.salt, st.cache) }
+private fn source(st: Store, m: Meta) -> tree.Source { tree.Source(st.cfg.io, m.file.fd, m.gen, st.cfg.salt, st.cache) }
 
-fn check_op(op: Op) -> Result[usize, Error] {
+private fn check_op(op: Op) -> Result[usize, Error] {
     if op.key.len() > MAX_KEY { return Err(invalid("a key is longer than 4096 bytes")) }
     match op.action {
         Put(v) => {
@@ -645,7 +645,7 @@ fn check_op(op: Op) -> Result[usize, Error] {
     }
 }
 
-fn holds(e: Expect, cur: u64) -> bool {
+private fn holds(e: Expect, cur: u64) -> bool {
     match e {
         Any => true
         Absent => cur == 0
@@ -655,21 +655,21 @@ fn holds(e: Expect, cur: u64) -> bool {
 }
 
 /// What a write did: the store's sequence after it, and how many keys it changed.
-type Done = { seq: u64, changes: usize }
+private type Done = { seq: u64, changes: usize }
 
 /// What `commit` did with the writer lock held: a block written as number `ticket` (or,
 /// with `changes` 0, nothing to write on the state of block `ticket`), or a condition that
 /// does not hold on the state of block `ticket`.
-type Step = | Wrote(seq: u64, changes: usize, ticket: u64) | Refused(index: usize, version: u64, ticket: u64)
+private type Step = | Wrote(seq: u64, changes: usize, ticket: u64) | Refused(index: usize, version: u64, ticket: u64)
 
-fn is_always(st: Store) -> bool {
+private fn is_always(st: Store) -> bool {
     match st.cfg.sync {
         Always => true
         _ => false
     }
 }
 
-fn apply(st: Store, b: Batch) -> Result[Done, Error] uses io, fs, clock {
+private fn apply(st: Store, b: Batch) -> Result[Done, Error] uses io, fs, clock {
     if b.ops.len() > MAX_BATCH_OPS { return Err(invalid("a batch has more than 1024 operations")) }
     let mut total: usize = 0
     let mut seen: Map[List[u8], bool] = Map.new()
@@ -683,7 +683,7 @@ fn apply(st: Store, b: Batch) -> Result[Done, Error] uses io, fs, clock {
 }
 
 /// One write: `ops` (each key once) and, for a transaction, the scans it depends on.
-fn run(st: Store, ops: List[Op], guards: List[Ranged]) -> Result[Done, Error] uses io, fs, clock {
+private fn run(st: Store, ops: List[Op], guards: List[Ranged]) -> Result[Done, Error] uses io, fs, clock {
     let step = st.writer.modify(|inout w: Writer| -> Result[Step, Error] { commit(st, inout w, ops, guards) })?
     match step {
         Wrote(seq, changes, ticket) => {
@@ -834,28 +834,28 @@ impl Store {
 ///   was changed by a write that committed after the transaction began (the first
 ///   committer wins). Reads are not checked, so two transactions that read the same keys
 ///   and write different ones both commit (write skew).
-pub type Isolation = | Serializable | SnapshotIsolation
+type Isolation = | Serializable | SnapshotIsolation
 
 /// The version `Txn.get`, `Txn.version` and `Txn.scan` give for an item the transaction
 /// itself has put and not yet committed (its version is not known before the commit).
-pub const PENDING: u64 = 18446744073709551615
+const PENDING: u64 = 18446744073709551615
 
 /// The most keys and scans whose reads one `Serializable` transaction remembers.
-pub const MAX_TXN_READS: usize = 65536
+const MAX_TXN_READS: usize = 65536
 
 /// A key a transaction has read or written: the version the snapshot had for it when it
 /// was read from there (`read`), and what the transaction did to it (`wrote`: a put of
 /// `value` when `put`, else a delete).
-pub type Touch = { key: List[u8], read: bool, seen: u64, wrote: bool, put: bool, value: List[u8] }
+type Touch = { key: List[u8], read: bool, seen: u64, wrote: bool, put: bool, value: List[u8] }
 
 /// A scan a transaction made in its snapshot: the query as the tree was asked, and a sum
 /// over the keys and versions that came back (`mark`).
-pub type Ranged = { q: Query, sum: u64 }
+type Ranged = { q: Query, sum: u64 }
 
 /// The number of entries and a hash of their keys and versions, in order: two scans of
 /// the same range agree on it when they found the same keys with the same versions
 /// (XXH64, chained; the values are not read).
-fn mark(hits: List[tree.Hit]) -> u64 {
+private fn mark(hits: List[tree.Hit]) -> u64 {
     let mut h: u64 = hits.len() as u64
     for x in hits {
         let mut b = x.key.copy()
@@ -873,11 +873,11 @@ fn mark(hits: List[tree.Hit]) -> u64 {
 ///
 /// (`keys` are the keys touched, in the order of the first touch, `at` finds one, `order`
 /// lists the written ones in key order, `scans` are the scans to look at again.)
-pub type Txn = { st: Store, snap: Snapshot, level: Isolation, keys: List[Touch], at: Map[List[u8], usize], order: List[usize], scans: List[Ranged], bytes: usize, open: bool }
+type Txn = { st: Store, snap: Snapshot, level: Isolation, keys: List[Touch], at: Map[List[u8], usize], order: List[usize], scans: List[Ranged], bytes: usize, open: bool }
 
-fn ended() -> Error { invalid("the transaction has ended") }
+private fn ended() -> Error { invalid("the transaction has ended") }
 
-fn in_range(q: Query, k: List[u8]) -> bool {
+private fn in_range(q: Query, k: List[u8]) -> bool {
     bytes.compare(k, q.lo) >= 0 && (!q.bounded || bytes.compare(k, q.hi) < 0)
 }
 
@@ -1086,7 +1086,7 @@ impl Txn {
 /// `entries` entries the new store has in that range are the ones the range had after
 /// the write with the sequence `sequence`, an earlier state that the file still held
 /// whole for it; `sequence` 0 with no entries: the file has no earlier state of the range.
-pub type Lost = { lo: List[u8], bounded: bool, hi: List[u8], sequence: u64, entries: u64 }
+type Lost = { lo: List[u8], bounded: bool, hi: List[u8], sequence: u64, entries: u64 }
 
 /// What `salvage` found and wrote.
 /// - `sequence`: the sequence of the state that was salvaged, the newest write whose
@@ -1111,7 +1111,7 @@ pub type Lost = { lo: List[u8], bounded: bool, hi: List[u8], sequence: u64, entr
 ///   "Salvage", says what that can mean after a power loss).
 /// - `unordered`: entries left out because their key was not above the one before
 ///   (records that pass their checksums and do not form a tree; never seen).
-pub type Salvage = { sequence: u64, expected: u64, entries: u64, older: u64, lost: List[Lost], damaged: u64, read_errors: u64, tail_bytes: u64, header_repaired: bool, history_verified: bool, unordered: u64 }
+type Salvage = { sequence: u64, expected: u64, entries: u64, older: u64, lost: List[Lost], damaged: u64, read_errors: u64, tail_bytes: u64, header_repaired: bool, history_verified: bool, unordered: u64 }
 
 impl Salvage {
     /// Whether the new store holds the whole state `sequence`: no range was lost.
@@ -1129,12 +1129,12 @@ impl Salvage {
 /// each record it is read from passes its checksum. docs/reference.md ("Salvage") has the rest:
 /// which state is salvaged, what fills a lost range, and what cannot be recovered (above
 /// all: a file whose header has lost its salt).
-pub fn salvage(src: List[u8], dst: List[u8]) -> Result[Salvage, Error] uses fs, io, clock {
+fn salvage(src: List[u8], dst: List[u8]) -> Result[Salvage, Error] uses fs, io, clock {
     salvage_with(src, dst, vfs.real())
 }
 
 /// `salvage` with the file operations of `io`.
-pub(pkg) fn salvage_with(src: List[u8], dst: List[u8], io: vfs.Io) -> Result[Salvage, Error] uses fs, io, clock {
+internal fn salvage_with(src: List[u8], dst: List[u8], io: vfs.Io) -> Result[Salvage, Error] uses fs, io, clock {
     if !fs.is_dir(src) { return Err(Io(ioerror.new(ioerror.NotFound, "no store: the directory does not exist"))) }
     let path = child(src, "data")
     if !fs.exists(path) { return Err(Io(ioerror.new(ioerror.NotFound, "no store: the directory has no data file"))) }
@@ -1222,20 +1222,20 @@ pub(pkg) fn salvage_with(src: List[u8], dst: List[u8], io: vfs.Io) -> Result[Sal
 // lock while they wait for the fsync side; who has the fsync side never waits for the
 // writer lock.
 
-fn failed(st: Store) -> bool { st.failed.load(atomic.SeqCst) != 0 }
+private fn failed(st: Store) -> bool { st.failed.load(atomic.SeqCst) != 0 }
 
-fn fail(st: Store) { st.failed.store(1, atomic.SeqCst) }
+private fn fail(st: Store) { st.failed.store(1, atomic.SeqCst) }
 
-fn synced(st: Store) -> u64 { st.synced.load(atomic.SeqCst) as u64 }
+private fn synced(st: Store) -> u64 { st.synced.load(atomic.SeqCst) as u64 }
 
-fn take(inout s: Syncer) -> bool {
+private fn take(inout s: Syncer) -> bool {
     if s.busy { return false }
     s.busy = true
     true
 }
 
 /// Takes the fsync side: returns when nobody else has it. `release` gives it back.
-fn hold(st: Store) uses io, clock {
+private fn hold(st: Store) uses io, clock {
     if st.syncer.modify(|inout s: Syncer| -> bool { take(inout s) }) { return }
     let p = sync.parker()
     while true {
@@ -1253,7 +1253,7 @@ fn hold(st: Store) uses io, clock {
 
 /// Gives the fsync side back and wakes everyone who waits for it. `done`: the number of
 /// the last block that is now synced and published (0: no news).
-fn release(st: Store, done: u64) uses io {
+private fn release(st: Store, done: u64) uses io {
     let woken = st.syncer.modify(|inout s: Syncer| -> bool {
         s.busy = false
         if done > s.done {
@@ -1269,7 +1269,7 @@ fn release(st: Store, done: u64) uses io {
 /// With the fsync side held: gives the file of `tip` to fsync and makes `tip` the state
 /// readers see. When the fsync fails the store has failed, and the file is cut back to
 /// `back_to` (the end of what may stay: the blocks after it are not acknowledged).
-fn flush(st: Store, tip: Tip, back_to: u64) -> Result[bool, Error] uses io, fs, clock {
+private fn flush(st: Store, tip: Tip, back_to: u64) -> Result[bool, Error] uses io, fs, clock {
     if failed(st) { return Err(Failed) }
     match vfs.sync(st.cfg.io, tip.meta.file.fd, true) {
         Ok(_) => {}
@@ -1286,7 +1286,7 @@ fn flush(st: Store, tip: Tip, back_to: u64) -> Result[bool, Error] uses io, fs, 
 }
 
 /// `flush`, and the fsync side given back with what it achieved.
-fn flush_and_release(st: Store, tip: Tip, back_to: u64) -> Result[bool, Error] uses io, fs, clock {
+private fn flush_and_release(st: Store, tip: Tip, back_to: u64) -> Result[bool, Error] uses io, fs, clock {
     let r = flush(st, tip, back_to)
     release(st, if r.is_ok() { tip.written } else { 0 })
     r
@@ -1295,7 +1295,7 @@ fn flush_and_release(st: Store, tip: Tip, back_to: u64) -> Result[bool, Error] u
 /// What a writer that waits for its block's fsync does next: 0 nothing (the block is
 /// synced and published), 1 the fsync itself (it has the fsync side now), 2 wait (`p` is
 /// in the list when `listed`), 3 give up (the store failed).
-fn turn(st: Store, ticket: u64, p: sync.Parker, listed: bool) -> i32 {
+private fn turn(st: Store, ticket: u64, p: sync.Parker, listed: bool) -> i32 {
     st.syncer.modify(|inout s: Syncer| -> i32 {
         if s.done >= ticket { return 0 }
         if failed(st) { return 3 }
@@ -1308,7 +1308,7 @@ fn turn(st: Store, ticket: u64, p: sync.Parker, listed: bool) -> i32 {
 /// Returns when block `ticket` is synced and published: at once when an fsync has covered
 /// it, else after an fsync of everything written so far, its own or another writer's.
 /// Called without the writer lock.
-fn settle(st: Store, ticket: u64) -> Result[bool, Error] uses io, fs, clock {
+private fn settle(st: Store, ticket: u64) -> Result[bool, Error] uses io, fs, clock {
     if (st.done.load(atomic.SeqCst) as u64) >= ticket { return Ok(true) }
     let mut next = turn(st, ticket, sync.no_parker(), false)
     if next == 2 {
@@ -1329,7 +1329,7 @@ fn settle(st: Store, ticket: u64) -> Result[bool, Error] uses io, fs, clock {
     flush_and_release(st, tip, shown)
 }
 
-fn sync_now(st: Store, inout w: Writer) -> Result[bool, Error] uses io, fs, clock {
+private fn sync_now(st: Store, inout w: Writer) -> Result[bool, Error] uses io, fs, clock {
     let tip = st.tip.get()
     if !tip.meta.open { return Err(Closed) }
     if st.cfg.read_only { return Err(read_only()) }
@@ -1345,7 +1345,7 @@ fn sync_now(st: Store, inout w: Writer) -> Result[bool, Error] uses io, fs, cloc
     Ok(true)
 }
 
-fn close_now(st: Store, inout w: Writer) -> Result[bool, Error] uses io, fs, clock {
+private fn close_now(st: Store, inout w: Writer) -> Result[bool, Error] uses io, fs, clock {
     let tip = st.tip.get()
     if !tip.meta.open { return Err(Closed) }
     hold(st)
@@ -1368,7 +1368,7 @@ fn close_now(st: Store, inout w: Writer) -> Result[bool, Error] uses io, fs, clo
     r
 }
 
-fn commit(st: Store, inout w: Writer, ops: List[Op], guards: List[Ranged]) -> Result[Step, Error] uses io, fs, clock {
+private fn commit(st: Store, inout w: Writer, ops: List[Op], guards: List[Ranged]) -> Result[Step, Error] uses io, fs, clock {
     let tip = st.tip.get()
     let m = tip.meta
     if !m.open { return Err(Closed) }
@@ -1460,12 +1460,12 @@ fn commit(st: Store, inout w: Writer, ops: List[Op], guards: List[Ranged]) -> Re
     Ok(Wrote(seq, changes, next.written))
 }
 
-fn wasteful(st: Store, m: Meta) -> bool { m.size >= st.cfg.compact_min && m.size / 3 > m.live }
+private fn wasteful(st: Store, m: Meta) -> bool { m.size >= st.cfg.compact_min && m.size / 3 > m.live }
 
 /// After a write: compacts when the file has grown enough (`Options.auto_compact`). A
 /// failure does not concern the write, which is done; it is counted (`stats`) and the next
 /// write tries again.
-fn auto_compact(st: Store) uses io, fs, clock {
+private fn auto_compact(st: Store) uses io, fs, clock {
     if !st.cfg.auto_compact || !wasteful(st, st.meta.get()) { return }
     let failure = st.writer.modify(|inout w: Writer| -> bool {
         let tip = st.tip.get()
@@ -1478,7 +1478,7 @@ fn auto_compact(st: Store) uses io, fs, clock {
 /// Writes the current tree into `data.tmp`, syncs it, renames it over `data` and makes it
 /// the store's file. The new file's one commit record carries the same sequence: the
 /// entries and their versions are unchanged.
-fn compact_now(st: Store, inout w: Writer) -> Result[bool, Error] uses io, fs, clock {
+private fn compact_now(st: Store, inout w: Writer) -> Result[bool, Error] uses io, fs, clock {
     let tip = st.tip.get()
     if !tip.meta.open { return Err(Closed) }
     if st.cfg.read_only { return Err(read_only()) }
@@ -1496,7 +1496,7 @@ fn compact_now(st: Store, inout w: Writer) -> Result[bool, Error] uses io, fs, c
 /// The compaction, with the writer lock and the fsync side held; the offset of the new
 /// file's commit record. `done` gets the number of the last block that is synced and
 /// published when it returns, also when it returns an error.
-fn replace_file(st: Store, tip: Tip, inout done: u64) -> Result[u64, Error] uses io, fs, clock {
+private fn replace_file(st: Store, tip: Tip, inout done: u64) -> Result[u64, Error] uses io, fs, clock {
     // with Always other writers' blocks may be waiting for their fsync: they get it first,
     // so that what the new file holds is acknowledged whatever happens to the rename
     if is_always(st) && synced(st) != tip.meta.size {
@@ -1554,7 +1554,7 @@ fn replace_file(st: Store, tip: Tip, inout done: u64) -> Result[u64, Error] uses
     }
 }
 
-fn rebuild(st: Store, m: Meta, n: i32) -> Result[Found, Error] uses io, fs, clock {
+private fn rebuild(st: Store, m: Meta, n: i32) -> Result[Found, Error] uses io, fs, clock {
     let io = st.cfg.io
     tree.write_exact(io, n, f.encode_header(st.cfg.node_bytes, st.cfg.salt), 0)?
     let mut b = tree.builder(io, n, f.HEADER_LEN, st.cfg.salt, st.cfg.node_bytes)

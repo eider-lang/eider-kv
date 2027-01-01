@@ -11,9 +11,9 @@
 import kv
 import kv.keys
 
-fn b(s: str) -> List[u8] { s.bytes() }
+private fn b(s: str) -> List[u8] { s.bytes() }
 
-fn text(d: List[u8]) -> String {
+private fn text(d: List[u8]) -> String {
     match String.from_bytes(d) {
         Ok(s) => s
         Err(_) => String.from("<bytes>")
@@ -21,7 +21,7 @@ fn text(d: List[u8]) -> String {
 }
 
 /// "order#" and `n` in 4 digits: numbers as sort keys need a fixed width to sort by value.
-fn order(n: u64) -> List[u8] {
+private fn order(n: u64) -> List[u8] {
     let mut out = b("order#")
     out.push((48 + n / 1000 % 10) as u8)
     out.push((48 + n / 100 % 10) as u8)
@@ -30,7 +30,7 @@ fn order(n: u64) -> List[u8] {
     out
 }
 
-fn show(what: str, items: List[kv.Entry]) uses io {
+private fn show(what: str, items: List[kv.Entry]) uses io {
     print("{what}: {items.len()} items")
     for it in items {
         match keys.split(it.key) {
@@ -41,7 +41,7 @@ fn show(what: str, items: List[kv.Entry]) uses io {
 }
 
 /// Runs the example on a store in `dir` (made empty first by the caller).
-pub fn demo(dir: List[u8]) -> Result[bool, kv.Error] uses fs, io, clock {
+fn demo(dir: List[u8]) -> Result[bool, kv.Error] uses fs, io, clock {
     let st = kv.open(dir, kv.options())?
     let alice = b("customer#alice")
     let bob = b("customer#bob")

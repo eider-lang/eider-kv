@@ -14,84 +14,84 @@
 //!
 //! Pure Eider, no capabilities.
 
-pub(pkg) const HEADER_LEN: u64 = 64
-pub(pkg) const FORMAT_VERSION: u64 = 1
+internal const HEADER_LEN: u64 = 64
+internal const FORMAT_VERSION: u64 = 1
 /// What a record adds to its payload: kind, len and sum.
-pub(pkg) const OVERHEAD: usize = 13
-pub(pkg) const LEAF: u8 = 1
-pub(pkg) const BRANCH: u8 = 2
-pub(pkg) const VALUE: u8 = 3
-pub(pkg) const COMMIT: u8 = 4
+internal const OVERHEAD: usize = 13
+internal const LEAF: u8 = 1
+internal const BRANCH: u8 = 2
+internal const VALUE: u8 = 3
+internal const COMMIT: u8 = 4
 /// The length of a commit record: 13 + 60 bytes of payload + the 8-byte end mark.
-pub(pkg) const COMMIT_LEN: u64 = 81
-const COMMIT_PAYLOAD: u64 = 60
+internal const COMMIT_LEN: u64 = 81
+private const COMMIT_PAYLOAD: u64 = 60
 
 /// Where a record is: its offset in the file and its whole length (payload + 13). Offset 0
 /// is "no record" (the root of an empty tree). In a transaction's working tree an offset
 /// with the top bit set names a node that is not written yet (kv.tree).
-pub(pkg) type Ptr = { off: u64, len: u32 }
+internal type Ptr = { off: u64, len: u32 }
 
-pub(pkg) fn none() -> Ptr { Ptr(0, 0) }
+internal fn none() -> Ptr { Ptr(0, 0) }
 
 /// A value as a leaf holds it: the bytes themselves, a pointer to a value record, or (only
 /// in a transaction's working tree) bytes that will become a value record at commit.
-pub(pkg) type Val = | Inline(bytes: List[u8]) | Stored(at: Ptr) | Fresh(data: List[u8])
+internal type Val = | Inline(bytes: List[u8]) | Stored(at: Ptr) | Fresh(data: List[u8])
 
 /// A node decoded for changing. A leaf has `keys`, `vers` and `vals` of one length; a
 /// branch has `keys` and `kids` of one length, and child `i` holds the keys from `keys[i]`
 /// up to `keys[i + 1]`. Child 0 takes every key below `keys[1]`: `keys[0]` is stored but
 /// never looked at, and nothing keeps it below the other keys.
-pub(pkg) type Node = { leaf: bool, keys: List[List[u8]], vers: List[u64], vals: List[Val], kids: List[Ptr] }
+internal type Node = { leaf: bool, keys: List[List[u8]], vers: List[u64], vals: List[Val], kids: List[Ptr] }
 
-pub(pkg) fn empty_leaf() -> Node { Node(true, List.new(), List.new(), List.new(), List.new()) }
-pub(pkg) fn empty_branch() -> Node { Node(false, List.new(), List.new(), List.new(), List.new()) }
+internal fn empty_leaf() -> Node { Node(true, List.new(), List.new(), List.new(), List.new()) }
+internal fn empty_branch() -> Node { Node(false, List.new(), List.new(), List.new(), List.new()) }
 
 // ---- integers
 
-pub(pkg) fn put16(inout out: List[u8], v: usize) {
+internal fn put16(inout out: List[u8], v: usize) {
     out.push((v & 0xFF) as u8)
     out.push(((v >> 8) & 0xFF) as u8)
 }
 
-pub(pkg) fn put32(inout out: List[u8], v: u64) {
+internal fn put32(inout out: List[u8], v: u64) {
     out.push((v & 0xFF) as u8)
     out.push(((v >> 8) & 0xFF) as u8)
     out.push(((v >> 16) & 0xFF) as u8)
     out.push(((v >> 24) & 0xFF) as u8)
 }
 
-pub(pkg) fn put64(inout out: List[u8], v: u64) {
+internal fn put64(inout out: List[u8], v: u64) {
     put32(inout out, v & 0xFFFFFFFF)
     put32(inout out, v >> 32)
 }
 
-pub(pkg) fn get16(d: List[u8], at: usize) -> usize {
+internal fn get16(d: List[u8], at: usize) -> usize {
     (d[at] as usize) | ((d[at + 1] as usize) << 8)
 }
 
-pub(pkg) fn get32(d: List[u8], at: usize) -> u64 {
+internal fn get32(d: List[u8], at: usize) -> u64 {
     (d[at] as u64) | ((d[at + 1] as u64) << 8) | ((d[at + 2] as u64) << 16) | ((d[at + 3] as u64) << 24)
 }
 
-pub(pkg) fn get64(d: List[u8], at: usize) -> u64 {
+internal fn get64(d: List[u8], at: usize) -> u64 {
     get32(d, at) | (get32(d, at + 4) << 32)
 }
 
 // ---- XXH64
 
-const P1: u64 = 11400714785074694791
-const P2: u64 = 14029467366897019727
-const P3: u64 = 1609587929392839161
-const P4: u64 = 9650029242287828579
-const P5: u64 = 2870177450012600261
+private const P1: u64 = 11400714785074694791
+private const P2: u64 = 14029467366897019727
+private const P3: u64 = 1609587929392839161
+private const P4: u64 = 9650029242287828579
+private const P5: u64 = 2870177450012600261
 
-fn rotl(x: u64, r: u64) -> u64 { (x << r) | (x >> (64 - r)) }
-fn round(acc: u64, v: u64) -> u64 { rotl(acc +% v *% P2, 31) *% P1 }
-fn merge(h: u64, v: u64) -> u64 { (h ^ round(0, v)) *% P1 +% P4 }
+private fn rotl(x: u64, r: u64) -> u64 { (x << r) | (x >> (64 - r)) }
+private fn round(acc: u64, v: u64) -> u64 { rotl(acc +% v *% P2, 31) *% P1 }
+private fn merge(h: u64, v: u64) -> u64 { (h ^ round(0, v)) *% P1 +% P4 }
 
 /// XXH64 of `d[from .. to]` with `seed` (the reference algorithm; tests/format_test.ei has
 /// its published test values).
-pub(pkg) fn xxh64(d: List[u8], from: usize, to: usize, seed: u64) -> u64 {
+internal fn xxh64(d: List[u8], from: usize, to: usize, seed: u64) -> u64 {
     let mut i = from.copy()
     let n = to - from
     let mut h: u64 = 0
@@ -138,13 +138,13 @@ pub(pkg) fn xxh64(d: List[u8], from: usize, to: usize, seed: u64) -> u64 {
 // ---- the header
 
 /// "EIDERKV\n"
-fn magic() -> List[u8] {
+private fn magic() -> List[u8] {
     "EIDERKV\n".bytes()
 }
 
 /// The 8 bytes after a commit record's sum: "\xEEKVCMT\r\n". Recovery looks for them from
 /// the end of the file.
-pub(pkg) fn end_mark() -> List[u8] {
+internal fn end_mark() -> List[u8] {
     let mut m: List[u8] = List.new()
     m.push(238)
     m.extend("KVCMT\r\n".bytes())
@@ -153,7 +153,7 @@ pub(pkg) fn end_mark() -> List[u8] {
 
 /// The header: magic (8), format version u32, node size u32, salt u64, 32 zero bytes, and
 /// the XXH64 (seed 0) of those 56 bytes.
-pub(pkg) fn encode_header(node_bytes: usize, salt: u64) -> List[u8] {
+internal fn encode_header(node_bytes: usize, salt: u64) -> List[u8] {
     let mut h = magic()
     put32(inout h, FORMAT_VERSION)
     put32(inout h, node_bytes as u64)
@@ -164,9 +164,9 @@ pub(pkg) fn encode_header(node_bytes: usize, salt: u64) -> List[u8] {
     h
 }
 
-pub(pkg) type Header = { node_bytes: usize, salt: u64 }
+internal type Header = { node_bytes: usize, salt: u64 }
 
-pub(pkg) fn decode_header(h: List[u8]) -> Result[Header, str] {
+internal fn decode_header(h: List[u8]) -> Result[Header, str] {
     if h.len() < 64 { return Err("the file is shorter than a header") }
     let m = magic()
     let n: usize = 8
@@ -182,7 +182,7 @@ pub(pkg) fn decode_header(h: List[u8]) -> Result[Header, str] {
 
 /// Appends the record (`kind`, `payload`) to `out`; `off` is the file offset it will have.
 /// The result is its sum.
-pub(pkg) fn seal(inout out: List[u8], kind: u8, payload: List[u8], off: u64, salt: u64) -> u64 {
+internal fn seal(inout out: List[u8], kind: u8, payload: List[u8], off: u64, salt: u64) -> u64 {
     let start = out.len()
     out.push(kind)
     put32(inout out, payload.len() as u64)
@@ -194,7 +194,7 @@ pub(pkg) fn seal(inout out: List[u8], kind: u8, payload: List[u8], off: u64, sal
 
 /// Checks a record read from `off`: its length field against the bytes there are, and its
 /// sum. The result is its kind.
-pub(pkg) fn unseal(rec: List[u8], off: u64, salt: u64) -> Result[u8, str] {
+internal fn unseal(rec: List[u8], off: u64, salt: u64) -> Result[u8, str] {
     if rec.len() < OVERHEAD { return Err("a record is cut short") }
     if get32(rec, 1) != ((rec.len() - OVERHEAD) as u64) { return Err("a record's length field does not match its pointer") }
     let body = rec.len() - 8
@@ -203,7 +203,7 @@ pub(pkg) fn unseal(rec: List[u8], off: u64, salt: u64) -> Result[u8, str] {
 }
 
 /// The sum stored at the end of a record.
-pub(pkg) fn sum_of(rec: List[u8]) -> u64 { get64(rec, rec.len() - 8) }
+internal fn sum_of(rec: List[u8]) -> u64 { get64(rec, rec.len() - 8) }
 
 // ---- nodes, as bytes
 //
@@ -214,18 +214,18 @@ pub(pkg) fn sum_of(rec: List[u8]) -> u64 { get64(rec, rec.len() - 8) }
 //   branch entry: klen u16 | key | offset u64 | length u32                      (the child)
 // The functions below read a whole record (`rec`, payload at byte 5) without decoding it.
 
-pub(pkg) fn count(rec: List[u8]) -> usize { get16(rec, 5) }
+internal fn count(rec: List[u8]) -> usize { get16(rec, 5) }
 
 /// The position in `rec` of entry `i`.
-pub(pkg) fn entry(rec: List[u8], i: usize) -> usize { 5 + get16(rec, 7 + 2 * i) }
+internal fn entry(rec: List[u8], i: usize) -> usize { 5 + get16(rec, 7 + 2 * i) }
 
-pub(pkg) fn key_at(rec: List[u8], e: usize) -> List[u8] {
+internal fn key_at(rec: List[u8], e: usize) -> List[u8] {
     let n = get16(rec, e)
     rec.slice(e + 2, e + 2 + n)
 }
 
 /// The key of the entry at `e` against `k`: -1 when it sorts before `k`, 0 when equal, 1 after.
-pub(pkg) fn compare_at(rec: List[u8], e: usize, k: List[u8]) -> i32 {
+internal fn compare_at(rec: List[u8], e: usize, k: List[u8]) -> i32 {
     let n = get16(rec, e)
     let m = if n < k.len() { n } else { k.len() }
     let base = e + 2
@@ -241,7 +241,7 @@ pub(pkg) fn compare_at(rec: List[u8], e: usize, k: List[u8]) -> i32 {
 }
 
 /// The index of the first entry whose key is not less than `k` (the count when all are less).
-pub(pkg) fn lower_bound(rec: List[u8], k: List[u8]) -> usize {
+internal fn lower_bound(rec: List[u8], k: List[u8]) -> usize {
     let mut lo: usize = 0
     let mut hi = count(rec)
     while lo < hi {
@@ -252,7 +252,7 @@ pub(pkg) fn lower_bound(rec: List[u8], k: List[u8]) -> usize {
 }
 
 /// The index of the first entry whose key is greater than `k`.
-pub(pkg) fn upper_bound(rec: List[u8], k: List[u8]) -> usize {
+internal fn upper_bound(rec: List[u8], k: List[u8]) -> usize {
     let mut lo: usize = 0
     let mut hi = count(rec)
     while lo < hi {
@@ -265,7 +265,7 @@ pub(pkg) fn upper_bound(rec: List[u8], k: List[u8]) -> usize {
 /// The child of a branch that holds `k`: the last entry, from the second on, whose key is
 /// not greater than `k`, else child 0. A branch's first key is never looked at (and is not
 /// in order with the others): its first child takes every key below the second key.
-pub(pkg) fn child_for(rec: List[u8], k: List[u8]) -> usize {
+internal fn child_for(rec: List[u8], k: List[u8]) -> usize {
     let mut lo: usize = 1
     let mut hi = count(rec)
     while lo < hi {
@@ -276,7 +276,7 @@ pub(pkg) fn child_for(rec: List[u8], k: List[u8]) -> usize {
 }
 
 /// The last child of a branch that can hold a key below `k`.
-pub(pkg) fn last_child_below(rec: List[u8], k: List[u8]) -> usize {
+internal fn last_child_below(rec: List[u8], k: List[u8]) -> usize {
     let mut lo: usize = 1
     let mut hi = count(rec)
     while lo < hi {
@@ -286,9 +286,9 @@ pub(pkg) fn last_child_below(rec: List[u8], k: List[u8]) -> usize {
     lo - 1
 }
 
-pub(pkg) fn leaf_version(rec: List[u8], e: usize) -> u64 { get64(rec, e + 2 + get16(rec, e)) }
+internal fn leaf_version(rec: List[u8], e: usize) -> u64 { get64(rec, e + 2 + get16(rec, e)) }
 
-pub(pkg) fn leaf_value(rec: List[u8], e: usize) -> Val {
+internal fn leaf_value(rec: List[u8], e: usize) -> Val {
     let at = e + 2 + get16(rec, e) + 8
     if rec[at] == 0 {
         let n = get32(rec, at + 1) as usize
@@ -297,14 +297,14 @@ pub(pkg) fn leaf_value(rec: List[u8], e: usize) -> Val {
     Stored(Ptr(get64(rec, at + 1), get32(rec, at + 9) as u32))
 }
 
-pub(pkg) fn branch_child(rec: List[u8], e: usize) -> Ptr {
+internal fn branch_child(rec: List[u8], e: usize) -> Ptr {
     let at = e + 2 + get16(rec, e)
     Ptr(get64(rec, at), get32(rec, at + 8) as u32)
 }
 
 // ---- nodes, decoded
 
-pub(pkg) fn decode(rec: List[u8]) -> Node {
+internal fn decode(rec: List[u8]) -> Node {
     let n = count(rec)
     let mut node = if rec[0] == LEAF { empty_leaf() } else { empty_branch() }
     for i in 0..n {
@@ -321,7 +321,7 @@ pub(pkg) fn decode(rec: List[u8]) -> Node {
 }
 
 /// The bytes entry `i` of `node` takes in a payload, its slot included.
-pub(pkg) fn entry_size(node: Node, i: usize) -> usize {
+internal fn entry_size(node: Node, i: usize) -> usize {
     let k = 4 + node.keys[i].len()
     if !node.leaf { return k + 12 }
     match node.vals[i] {
@@ -332,14 +332,14 @@ pub(pkg) fn entry_size(node: Node, i: usize) -> usize {
 }
 
 /// The length of the record `node` encodes to.
-pub(pkg) fn node_size(node: Node) -> usize {
+internal fn node_size(node: Node) -> usize {
     let mut s = OVERHEAD + 2
     for i in 0..node.keys.len() { s += entry_size(node, i) }
     s
 }
 
 /// The payload of `node`. A `Fresh` value has no encoding (the writer stores it first).
-pub(pkg) fn encode(node: Node) -> List[u8] {
+internal fn encode(node: Node) -> List[u8] {
     let n = node.keys.len()
     let mut out: List[u8] = List.new()
     put16(inout out, n)
@@ -383,17 +383,17 @@ pub(pkg) fn encode(node: Node) -> List[u8] {
 /// (0: none), `durable` the offset up to which the file had been given to fsync when the
 /// block was written. Its sum covers the sums of the block's records, in order, and its own
 /// kind, len and payload, with the usual seed; the end mark follows the sum.
-pub(pkg) type Commit = { seq: u64, root: Ptr, count: u64, live: u64, block_start: u64, prev: u64, durable: u64 }
+internal type Commit = { seq: u64, root: Ptr, count: u64, live: u64, block_start: u64, prev: u64, durable: u64 }
 
 /// The sum of the commit record `rec` (at least its first 65 bytes) at `off` over a block
 /// whose records have the sums `sums` (8 bytes each).
-pub(pkg) fn commit_sum(rec: List[u8], sums: List[u8], off: u64, salt: u64) -> u64 {
+internal fn commit_sum(rec: List[u8], sums: List[u8], off: u64, salt: u64) -> u64 {
     let mut all = sums.copy()
     all.extend(rec.slice(0, 65))
     xxh64(all, 0, all.len(), salt ^ off)
 }
 
-pub(pkg) fn encode_commit(c: Commit, sums: List[u8], off: u64, salt: u64) -> List[u8] {
+internal fn encode_commit(c: Commit, sums: List[u8], off: u64, salt: u64) -> List[u8] {
     let mut r: List[u8] = List.new()
     r.push(COMMIT)
     put32(inout r, COMMIT_PAYLOAD)
@@ -413,7 +413,7 @@ pub(pkg) fn encode_commit(c: Commit, sums: List[u8], off: u64, salt: u64) -> Lis
 
 /// The fields of the 81 bytes `rec` if they have the shape of a commit record (kind, len
 /// and end mark). The sum is not checked here: it needs the block.
-pub(pkg) fn decode_commit(rec: List[u8]) -> Option[Commit] {
+internal fn decode_commit(rec: List[u8]) -> Option[Commit] {
     if rec.len() != (COMMIT_LEN as usize) { return None }
     if rec[0] != COMMIT || get32(rec, 1) != COMMIT_PAYLOAD { return None }
     let m = end_mark()

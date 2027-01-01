@@ -12,7 +12,7 @@
 //! third of the files then get damage of the other kind as well: bits changed or a range
 //! zeroed. The file is salvaged, in half of the episodes with a fault during the salvage
 //! (after an `Io` error it is salvaged again), and the result is judged against the
-//! history (tests/oracle.ei), in which a write that returned an error counts as written
+//! history (tests/model.ei), in which a write that returned an error counts as written
 //! (it may have reached the file):
 //!
 //! - every entry of the new store was written;
@@ -29,7 +29,7 @@ import std.bytes
 import std.fs
 import kv
 import kv.file as vfs
-import kv.tests.oracle as oracle
+import kv.tests.model as model
 import kv.tests.util as util
 
 fn said[T](r: Result[T, kv.Error]) -> String {
@@ -83,7 +83,7 @@ fn title(id: i32) -> str {
     "?"
 }
 
-fn one_case(id: i32, src: List[u8], h: oracle.History, img: List[u8]) uses io, fs, clock {
+fn one_case(id: i32, src: List[u8], h: model.History, img: List[u8]) uses io, fs, clock {
     print(title(id))
     let dst = util.fresh("salvage-fault-dst")
     let gone = fs.remove_all(dst)
@@ -107,7 +107,7 @@ fn one_case(id: i32, src: List[u8], h: oracle.History, img: List[u8]) uses io, f
         Ok(rep) => {
             let got = content(dst, rep)
             let verdict = match got {
-                Some(es) => if oracle.judge(h, rep, es, true).len() == 0 { "nothing wrong" } else { "WRONG" }
+                Some(es) => if model.judge(h, rep, es, true).len() == 0 { "nothing wrong" } else { "WRONG" }
                 None => "THE NEW STORE IS NOT SOUND"
             }
             print("  salvage: Ok; sequence {rep.sequence}, {rep.entries} of {rep.expected} entries, {rep.older} from earlier states in {rep.lost.len()} lost ranges; {rep.damaged} damaged records, {rep.read_errors} reads refused; against the history: {verdict}")
@@ -130,7 +130,7 @@ fn one_case(id: i32, src: List[u8], h: oracle.History, img: List[u8]) uses io, f
 
 /// A power loss during and after a salvage: the destination holds the whole store, if
 /// `salvage` returned `Ok` before, and else no store or the whole one.
-fn power(src: List[u8], h: oracle.History) uses io, fs, clock {
+fn power(src: List[u8], h: model.History) uses io, fs, clock {
     print("13. the process stops during the salvage, then a power loss; and a power loss after it returned")
     let truth = h.states[h.last() as usize].items
     let mut total: u64 = 0
@@ -183,10 +183,10 @@ type Tally = {
 /// The life of a store on the Sim, up to its end: its history, and the sequence of the
 /// last write that nothing may have lost (the last durable one after a power loss, the
 /// last acknowledged one when the machine stayed up).
-fn lifetime(name: str, ep: u64, dir: List[u8], inout r: util.Rng, sync: kv.Sync, node_bytes: usize, space: u64, inout t: Tally) -> (oracle.History, u64) uses io, fs, clock {
+fn lifetime(name: str, ep: u64, dir: List[u8], inout r: util.Rng, sync: kv.Sync, node_bytes: usize, space: u64, inout t: Tally) -> (model.History, u64) uses io, fs, clock {
     let io = vfs.faulty()
     let st = kv.open_with(dir, opts(sync, node_bytes), io).unwrap()
-    let mut h = oracle.history()
+    let mut h = model.history()
     let always = match sync {
         kv.Always => true
         _ => false
@@ -214,7 +214,7 @@ fn lifetime(name: str, ep: u64, dir: List[u8], inout r: util.Rng, sync: kv.Sync,
             if st.compact().is_ok() { durable = last }
             continue
         }
-        let p = oracle.plan(inout r, h.states[last as usize], last, space)
+        let p = model.plan(inout r, h.states[last as usize], last, space)
         match st.write(p.b) {
             Ok(ver) => {
                 if p.changes > 0 {
@@ -225,7 +225,7 @@ fn lifetime(name: str, ep: u64, dir: List[u8], inout r: util.Rng, sync: kv.Sync,
                 t.acked += 1
             }
             Err(kv.Io(_)) => {
-                if p.changes > 0 { h.attempts.push(oracle.Attempt(last + 1, p.next)) }
+                if p.changes > 0 { h.attempts.push(model.Attempt(last + 1, p.next)) }
                 t.failed += 1
             }
             Err(kv.Failed) => { t.refused += 1 }
@@ -277,12 +277,12 @@ fn episode(name: str, ep: u64, inout r: util.Rng, sync: kv.Sync, node_bytes: usi
                 for i in 0..n {
                     let at = r.below(size)
                     if at < 64 { header = true }
-                    oracle.flip(inout img, at, r.below(8))
+                    model.flip(inout img, at, r.below(8))
                 }
             } else {
                 let from = r.below(size)
                 if from < 64 { header = true }
-                oracle.zero(inout img, from, from + 1 + r.below(1200))
+                model.zero(inout img, from, from + 1 + r.below(1200))
             }
             fs.write(data(dir), img).unwrap()
         }
@@ -326,7 +326,7 @@ fn episode(name: str, ep: u64, inout r: util.Rng, sync: kv.Sync, node_bytes: usi
             }
             match content(dst, rep) {
                 Some(got) => {
-                    let wrong = oracle.judge(h, rep, got, rep.history_verified)
+                    let wrong = model.judge(h, rep, got, rep.history_verified)
                     if wrong.len() > 0 {
                         print("{name}, episode {ep}: {wrong[0]}")
                         t.bad += 1
@@ -389,9 +389,9 @@ fn main() uses io, fs, clock {
     let mut o = opts(kv.Never, 256)
     o.auto_compact = false
     let st = kv.open(src, o).unwrap()
-    let mut h = oracle.history()
+    let mut h = model.history()
     let mut r = util.rng(21)
-    oracle.work(st, inout h, inout r, 120, 80)
+    model.work(st, inout h, inout r, 120, 80)
     st.close().unwrap()
     let img = fs.read(data(src)).unwrap()
     for id in 1..13 { one_case(id as i32, src, h, img) }

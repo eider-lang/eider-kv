@@ -1,5 +1,5 @@
 //! `kv.salvage` on files that were damaged on purpose, judged against the history of the
-//! store that wrote them (tests/oracle.ei): every state the store went through is kept,
+//! store that wrote them (tests/model.ei): every state the store went through is kept,
 //! by sequence, so the test knows what any write ever stored.
 //!
 //! The first part damages one file in named ways and prints what `open_read_only` makes
@@ -24,7 +24,7 @@ import std.bytes
 import std.fs
 import kv
 import kv.format as f
-import kv.tests.oracle as oracle
+import kv.tests.model as model
 import kv.tests.util as util
 
 fn b(s: str) -> List[u8] { s.bytes() }
@@ -92,12 +92,12 @@ fn show(rep: kv.Salvage) uses io {
 }
 
 /// One named case: the file `img` of a store with the history `h`.
-fn case(title: str, h: oracle.History, img: List[u8]) uses io, fs, clock {
+fn case(title: str, h: model.History, img: List[u8]) uses io, fs, clock {
     print(title)
     let src = util.fresh("salvage-src")
     let dst = util.fresh("salvage-dst")
     let gone = fs.remove_all(dst)
-    oracle.plant(src, img)
+    model.plant(src, img)
     match kv.open_read_only(src, kv.options()) {
         Ok(ro) => {
             let mut bad: u64 = 0
@@ -112,7 +112,7 @@ fn case(title: str, h: oracle.History, img: List[u8]) uses io, fs, clock {
         Ok(rep) => {
             show(rep)
             let (got, look) = content(dst, rep)
-            let wrong = oracle.judge(h, rep, got, true)
+            let wrong = model.judge(h, rep, got, true)
             let mut verdict = String.from("nothing wrong")
             if wrong.len() > 0 {
                 verdict = String.from("WRONG:")
@@ -138,18 +138,18 @@ fn case(title: str, h: oracle.History, img: List[u8]) uses io, fs, clock {
 
 /// A store's file after `rounds` batches (and a compaction after `compact_at` of them,
 /// when that is not 0), with its history.
-fn build(name: str, seed: u64, rounds: u64, space: u64, node_bytes: usize, compact_at: u64) -> (oracle.History, List[u8]) uses io, fs, clock {
+fn build(name: str, seed: u64, rounds: u64, space: u64, node_bytes: usize, compact_at: u64) -> (model.History, List[u8]) uses io, fs, clock {
     let dir = util.fresh(name)
     // the same number in the file's header in every run, so that the same damage has the same result
     let st = kv.open_with(dir, opts(node_bytes), vfs.faulty()).unwrap()
-    let mut h = oracle.history()
+    let mut h = model.history()
     let mut r = util.rng(seed)
     if compact_at > 0 {
-        oracle.work(st, inout h, inout r, compact_at, space)
+        model.work(st, inout h, inout r, compact_at, space)
         st.compact().unwrap()
-        oracle.work(st, inout h, inout r, rounds - compact_at, space)
+        model.work(st, inout h, inout r, rounds - compact_at, space)
     } else {
-        oracle.work(st, inout h, inout r, rounds, space)
+        model.work(st, inout h, inout r, rounds, space)
     }
     st.close().unwrap()
     let img = fs.read(fs.join(dir, "data".bytes())).unwrap()
@@ -159,8 +159,8 @@ fn build(name: str, seed: u64, rounds: u64, space: u64, node_bytes: usize, compa
 
 fn named() uses io, fs, clock {
     let (h, img) = build("salvage-build", 7, 160, 80, 256, 0)
-    let (at, c) = oracle.last_commit(img)
-    let l = oracle.live(img, c.root)
+    let (at, c) = model.last_commit(img)
+    let l = model.live(img, c.root)
     let size = img.len() as u64
     print("the store: {h.last()} writes, {c.count} entries in {l.leaves.len()} leaves under {l.branches.len()} branches, {l.values.len()} value records, a file of {size} bytes")
 
@@ -168,21 +168,21 @@ fn named() uses io, fs, clock {
 
     let mut d = img.copy()
     let leaf = l.leaves[l.leaves.len() / 2]
-    oracle.flip(inout d, leaf.off + 20, 3)
+    model.flip(inout d, leaf.off + 20, 3)
     case("2. one bit changed in a leaf of the current tree", h, d)
 
     d = img.copy()
     let val = l.values[l.values.len() / 2]
-    oracle.flip(inout d, val.off + 10, 0)
+    model.flip(inout d, val.off + 10, 0)
     case("3. one bit changed in a value record of the current tree", h, d)
 
     d = img.copy()
-    oracle.flip(inout d, c.root.off + 9, 6)
+    model.flip(inout d, c.root.off + 9, 6)
     case("4. one bit changed in the root of the current tree", h, d)
 
     d = img.copy()
     let mid = size / 2 / 512 * 512
-    oracle.zero(inout d, mid, mid + 512)
+    model.zero(inout d, mid, mid + 512)
     case("5. 512 bytes zeroed in the middle of the file", h, d)
 
     d = img.slice(0, img.len() - 100)
@@ -192,43 +192,43 @@ fn named() uses io, fs, clock {
     case("7. the file cut in half", h, d)
 
     d = img.copy()
-    oracle.flip(inout d, at + 10, 1)
+    model.flip(inout d, at + 10, 1)
     case("8. one bit changed in the last commit record", h, d)
 
     d = img.copy()
-    oracle.zero(inout d, leaf.off, leaf.off + (leaf.len as u64))
-    oracle.zero(inout d, size - 4096, size - 2048)
-    oracle.flip(inout d, l.leaves[0].off + 30, 7)
+    model.zero(inout d, leaf.off, leaf.off + (leaf.len as u64))
+    model.zero(inout d, size - 4096, size - 2048)
+    model.flip(inout d, l.leaves[0].off + 30, 7)
     case("9. a leaf zeroed, 2048 bytes zeroed near the end, a bit changed in the first leaf", h, d)
 
     d = img.copy()
-    oracle.flip(inout d, 60, 2)
+    model.flip(inout d, 60, 2)
     case("10. one bit changed in the header's checksum", h, d)
 
     d = img.copy()
-    oracle.flip(inout d, 19, 5)
+    model.flip(inout d, 19, 5)
     case("11. one bit changed in the header's salt", h, d)
 
     d = img.copy()
-    oracle.zero(inout d, 16, 24)
+    model.zero(inout d, 16, 24)
     case("12. the header's salt zeroed", h, d)
 
     d = img.copy()
-    oracle.zero(inout d, 0, 512)
+    model.zero(inout d, 0, 512)
     case("13. the first 512 bytes zeroed", h, d)
 
-    case("14. a file that is only a header", oracle.history(), img.slice(0, 64))
+    case("14. a file that is only a header", model.history(), img.slice(0, 64))
 
     let (h2, img2) = build("salvage-build", 8, 160, 80, 256, 150)
-    let (at2, c2) = oracle.last_commit(img2)
-    let l2 = oracle.live(img2, c2.root)
+    let (at2, c2) = model.last_commit(img2)
+    let l2 = model.live(img2, c2.root)
     // the lowest leaf in the file is one the compaction wrote
     let mut low = l2.leaves[0].copy()
     for p in l2.leaves {
         if p.off < low.off { low = p }
     }
     d = img2.copy()
-    oracle.flip(inout d, low.off + 20, 3)
+    model.flip(inout d, low.off + 20, 3)
     case("15. a store that was compacted ten writes ago: one bit changed in a leaf the compaction wrote", h2, d)
 }
 
@@ -238,7 +238,7 @@ fn refusals() uses io, fs, clock {
     let src = util.fresh("salvage-src")
     let dst = util.fresh("salvage-dst")
     let g0 = fs.remove_all(dst)
-    oracle.plant(src, img)
+    model.plant(src, img)
     let none = util.fresh("salvage-none")
     let g1 = fs.remove_all(none)
     print("  a source directory that does not exist: {said(kv.salvage(none, dst))}; the destination was made: {fs.exists(dst)}")
@@ -292,7 +292,7 @@ fn damage(inout r: util.Rng, inout img: List[u8]) -> (List[(u64, u64)], usize) {
         let n = 1 + r.below(3)
         for i in 0..n {
             let at = r.below(size)
-            oracle.flip(inout img, at, r.below(8))
+            model.flip(inout img, at, r.below(8))
             hit.push((at, at + 1))
         }
     }
@@ -305,7 +305,7 @@ fn damage(inout r: util.Rng, inout img: List[u8]) -> (List[(u64, u64)], usize) {
         let from = r.below(size)
         let n = if kind == 5 { 512 * (1 + r.below(8)) } else { 1 + r.below(1500) }
         let start = if kind == 5 { from / 512 * 512 } else { from }
-        oracle.zero(inout img, start, start + n)
+        model.zero(inout img, start, start + n)
         hit.push((start, start + n))
     }
     if kind == 3 {
@@ -338,13 +338,13 @@ fn storm(name: str, seed: u64, stores: u64, each: u64, space: u64, node_bytes: u
             let (hit, kind) = damage(inout r, inout d)
             t.kinds[kind] += 1
             t.runs += 1
-            oracle.plant(src, d)
+            model.plant(src, d)
             let gone = fs.remove_all(dst)
             let mut header = false
             let mut live = false
             for (from, to) in hit {
                 if from < 64 { header = true }
-                if oracle.touches_live(img, from, to) { live = true }
+                if model.touches_live(img, from, to) { live = true }
             }
             match kv.salvage(src, dst) {
                 Ok(rep) => {
@@ -352,7 +352,7 @@ fn storm(name: str, seed: u64, stores: u64, each: u64, space: u64, node_bytes: u
                     let st = kv.open(dst, kv.options()).unwrap()
                     if st.check().is_err() || st.sequence().unwrap() != rep.sequence || st.len().unwrap() != rep.entries { t.bad += 1 }
                     st.close().unwrap()
-                    let wrong = oracle.judge(h, rep, got, true)
+                    let wrong = model.judge(h, rep, got, true)
                     if wrong.len() > 0 {
                         print("{name}, store {s}, damage {n} (kind {kind}): {wrong[0]}")
                         t.bad += 1

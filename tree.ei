@@ -17,9 +17,9 @@ import kv.format as f
 
 /// What reading the file can fail with: the operating system refused (`Disk`), or the
 /// bytes are not what was written (`Damaged`).
-pub(pkg) type Fault = | Disk(err: ioerror.Error) | Damaged(msg: String)
+internal type Fault = | Disk(err: ioerror.Error) | Damaged(msg: String)
 
-fn damaged(what: str, off: u64) -> Fault {
+private fn damaged(what: str, off: u64) -> Fault {
     let mut m = String.from(what)
     m.push_str(" (offset ")
     m.append(String.from_int(off as i64))
@@ -33,26 +33,26 @@ fn damaged(what: str, off: u64) -> Fault {
 // thread that uses the store, so it is a list of small Mutexes (a lookup locks one of
 // them): `SLOTS` records each, replaced in turn. A record handed out is a copy.
 
-const SLOTS: usize = 8
+private const SLOTS: usize = 8
 
-pub(pkg) type Shard = { gens: List[u64], offs: List[u64], recs: List[List[u8]], next: usize }
+internal type Shard = { gens: List[u64], offs: List[u64], recs: List[List[u8]], next: usize }
 
-pub(pkg) type Cache = { shards: List[Mutex[Shard]] }
+internal type Cache = { shards: List[Mutex[Shard]] }
 
 /// A cache of about `records` records (rounded up to a multiple of 8; 0: no cache).
-pub(pkg) fn cache(records: usize) -> Cache {
+internal fn cache(records: usize) -> Cache {
     let mut shards: List[Mutex[Shard]] = List.new()
     let n = (records + SLOTS - 1) / SLOTS
     for i in 0..n { shards.push(Mutex.new(Shard(List.new(), List.new(), List.new(), 0))) }
     Cache(shards)
 }
 
-fn shard_of(c: Cache, gen: u64, off: u64) -> usize {
+private fn shard_of(c: Cache, gen: u64, off: u64) -> usize {
     let h = (off +% gen *% 1000003) *% 11400714785074694791
     ((h >> 32) % (c.shards.len() as u64)) as usize
 }
 
-fn cache_get(c: Cache, gen: u64, off: u64) -> Option[List[u8]] {
+private fn cache_get(c: Cache, gen: u64, off: u64) -> Option[List[u8]] {
     if c.shards.len() == 0 { return None }
     c.shards[shard_of(c, gen, off)].modify(|inout s: Shard| -> Option[List[u8]] {
         let mut hit: Option[List[u8]] = None
@@ -63,7 +63,7 @@ fn cache_get(c: Cache, gen: u64, off: u64) -> Option[List[u8]] {
     })
 }
 
-fn cache_put(c: Cache, gen: u64, off: u64, rec: List[u8]) {
+private fn cache_put(c: Cache, gen: u64, off: u64, rec: List[u8]) {
     if c.shards.len() == 0 { return }
     c.shards[shard_of(c, gen, off)].modify(|inout s: Shard| -> bool {
         for j in 0..s.offs.len() {
@@ -89,10 +89,10 @@ fn cache_put(c: Cache, gen: u64, off: u64, rec: List[u8]) {
 /// Where records come from: a descriptor (and the way to it, kv.file), the generation of
 /// its file (compaction makes a new file, and the cache must not mix the two), the file's
 /// salt, and the cache.
-pub(pkg) type Source = { io: vfs.Io, fd: i32, gen: u64, salt: u64, cache: Cache }
+internal type Source = { io: vfs.Io, fd: i32, gen: u64, salt: u64, cache: Cache }
 
 /// The `len` bytes at `off`, or fewer when the file ends before.
-pub(pkg) fn read_exact(io: vfs.Io, n: i32, off: u64, len: usize) -> Result[List[u8], Fault] uses io {
+internal fn read_exact(io: vfs.Io, n: i32, off: u64, len: usize) -> Result[List[u8], Fault] uses io {
     let mut out: List[u8] = List.new()
     while out.len() < len {
         match vfs.read_at(io, n, len - out.len(), off + (out.len() as u64)) {
@@ -107,7 +107,7 @@ pub(pkg) fn read_exact(io: vfs.Io, n: i32, off: u64, len: usize) -> Result[List[
 }
 
 /// All of `data` at `off`.
-pub(pkg) fn write_exact(io: vfs.Io, n: i32, data: List[u8], off: u64) -> Result[bool, Fault] uses io {
+internal fn write_exact(io: vfs.Io, n: i32, data: List[u8], off: u64) -> Result[bool, Fault] uses io {
     let mut done: usize = 0
     while done < data.len() {
         let r = if done == 0 { vfs.write_at(io, n, data, off) } else { vfs.write_at(io, n, data.slice(done, data.len()), off + (done as u64)) }
@@ -123,7 +123,7 @@ pub(pkg) fn write_exact(io: vfs.Io, n: i32, data: List[u8], off: u64) -> Result[
 }
 
 /// The record at `p`, checked, not through the cache.
-pub(pkg) fn read_record(s: Source, p: f.Ptr) -> Result[List[u8], Fault] uses io {
+internal fn read_record(s: Source, p: f.Ptr) -> Result[List[u8], Fault] uses io {
     if p.off < f.HEADER_LEN || (p.len as usize) < f.OVERHEAD { return Err(damaged("a pointer does not name a record", p.off)) }
     let rec = read_exact(s.io, s.fd, p.off, p.len as usize)?
     if rec.len() != (p.len as usize) { return Err(damaged("the file ends inside a record", p.off)) }
@@ -134,7 +134,7 @@ pub(pkg) fn read_record(s: Source, p: f.Ptr) -> Result[List[u8], Fault] uses io 
 }
 
 /// The node at `p` (a leaf or a branch), through the cache.
-pub(pkg) fn load(s: Source, p: f.Ptr) -> Result[List[u8], Fault] uses io {
+internal fn load(s: Source, p: f.Ptr) -> Result[List[u8], Fault] uses io {
     match cache_get(s.cache, s.gen, p.off) {
         Some(rec) => { return Ok(rec) }
         None => {}
@@ -146,7 +146,7 @@ pub(pkg) fn load(s: Source, p: f.Ptr) -> Result[List[u8], Fault] uses io {
 }
 
 /// The bytes of a value a leaf holds.
-pub(pkg) fn value_of(s: Source, v: f.Val) -> Result[List[u8], Fault] uses io {
+internal fn value_of(s: Source, v: f.Val) -> Result[List[u8], Fault] uses io {
     match v {
         f.Inline(b) => Ok(b)
         f.Fresh(b) => Ok(b)
@@ -161,10 +161,10 @@ pub(pkg) fn value_of(s: Source, v: f.Val) -> Result[List[u8], Fault] uses io {
 // ---- lookups
 
 /// An entry as a leaf holds it.
-pub(pkg) type Hit = { key: List[u8], ver: u64, val: f.Val }
+internal type Hit = { key: List[u8], ver: u64, val: f.Val }
 
 /// The entry of `key` in the tree at `root`.
-pub(pkg) fn find(s: Source, root: f.Ptr, key: List[u8]) -> Result[Option[Hit], Fault] uses io {
+internal fn find(s: Source, root: f.Ptr, key: List[u8]) -> Result[Option[Hit], Fault] uses io {
     if root.off == 0 { return Ok(None) }
     let mut p = f.Ptr(root.off, root.len)
     while true {
@@ -186,11 +186,11 @@ pub(pkg) fn find(s: Source, root: f.Ptr, key: List[u8]) -> Result[Option[Hit], F
 
 /// A range of keys: from `lo` (included) up to `hi` (excluded; no upper end when `bounded`
 /// is false), at most `limit` entries, from the high end down when `reverse`.
-pub(pkg) type Span = { lo: List[u8], bounded: bool, hi: List[u8], reverse: bool, limit: usize }
+internal type Span = { lo: List[u8], bounded: bool, hi: List[u8], reverse: bool, limit: usize }
 
 /// Appends the entries of the subtree at `p` that are in `sp`, in the order `sp` asks for,
 /// until `out` holds `sp.limit` entries.
-pub(pkg) fn walk(s: Source, p: f.Ptr, sp: Span, inout out: List[Hit]) -> Result[bool, Fault] uses io {
+internal fn walk(s: Source, p: f.Ptr, sp: Span, inout out: List[Hit]) -> Result[bool, Fault] uses io {
     if p.off == 0 || out.len() >= sp.limit { return Ok(true) }
     let rec = load(s, p)?
     let n = f.count(rec)
@@ -243,21 +243,21 @@ pub(pkg) fn walk(s: Source, p: f.Ptr, sp: Span, inout out: List[Hit]) -> Result[
 /// the top bit of its offset set is an index into `nodes` instead of a place in the file.
 /// `live` counts the bytes of the records that are reachable from `root` in the file;
 /// nodes that are only in `nodes` are added when `emit` writes them.
-pub(pkg) type Txn = { nodes: List[f.Node], root: f.Ptr, count: u64, live: u64, target: usize, inline_max: usize }
+internal type Txn = { nodes: List[f.Node], root: f.Ptr, count: u64, live: u64, target: usize, inline_max: usize }
 
-const DIRTY: u64 = 9223372036854775808
+private const DIRTY: u64 = 9223372036854775808
 
-pub(pkg) fn is_dirty(p: f.Ptr) -> bool { (p.off & DIRTY) != 0 }
-fn index(p: f.Ptr) -> usize { (p.off & (DIRTY - 1)) as usize }
-fn dptr(i: usize) -> f.Ptr { f.Ptr(DIRTY | (i as u64), 0) }
+internal fn is_dirty(p: f.Ptr) -> bool { (p.off & DIRTY) != 0 }
+private fn index(p: f.Ptr) -> usize { (p.off & (DIRTY - 1)) as usize }
+private fn dptr(i: usize) -> f.Ptr { f.Ptr(DIRTY | (i as u64), 0) }
 
-pub(pkg) fn txn(root: f.Ptr, count: u64, live: u64, target: usize, inline_max: usize) -> Txn {
+internal fn txn(root: f.Ptr, count: u64, live: u64, target: usize, inline_max: usize) -> Txn {
     Txn(List.new(), f.Ptr(root.off, root.len), count, live, target, inline_max)
 }
 
 /// The index in `t.nodes` of the node at `p`, decoding it from the file when it is not
 /// there yet (its record is then no longer part of the tree).
-fn open_node(inout t: Txn, s: Source, p: f.Ptr) -> Result[usize, Fault] uses io {
+private fn open_node(inout t: Txn, s: Source, p: f.Ptr) -> Result[usize, Fault] uses io {
     if is_dirty(p) { return Ok(index(p)) }
     let rec = load(s, p)?
     t.live -= p.len as u64
@@ -267,7 +267,7 @@ fn open_node(inout t: Txn, s: Source, p: f.Ptr) -> Result[usize, Fault] uses io 
 
 /// Where `k` is among `keys`: the index of the first key that is not less, and whether
 /// that key is `k`.
-fn position(keys: List[List[u8]], k: List[u8]) -> (usize, bool) {
+private fn position(keys: List[List[u8]], k: List[u8]) -> (usize, bool) {
     let mut lo: usize = 0
     let mut hi = keys.len()
     while lo < hi {
@@ -278,7 +278,7 @@ fn position(keys: List[List[u8]], k: List[u8]) -> (usize, bool) {
 }
 
 /// The child of a decoded branch that holds `k`.
-fn child_index(keys: List[List[u8]], k: List[u8]) -> usize {
+private fn child_index(keys: List[List[u8]], k: List[u8]) -> usize {
     // the first key is not part of the order (kv.format, `child_for`)
     let mut lo: usize = 1
     let mut hi = keys.len()
@@ -291,7 +291,7 @@ fn child_index(keys: List[List[u8]], k: List[u8]) -> usize {
 
 /// Goes from the root to the leaf that holds `key`, making every node on the way part of
 /// the transaction. `path` gets the branches passed and `pos` the child taken in each.
-fn descend(inout t: Txn, s: Source, key: List[u8], inout path: List[usize], inout pos: List[usize]) -> Result[usize, Fault] uses io {
+private fn descend(inout t: Txn, s: Source, key: List[u8], inout path: List[usize], inout pos: List[usize]) -> Result[usize, Fault] uses io {
     let r = f.Ptr(t.root.off, t.root.len)
     let mut cur = open_node(inout t, s, r)?
     t.root = dptr(cur)
@@ -308,7 +308,7 @@ fn descend(inout t: Txn, s: Source, key: List[u8], inout path: List[usize], inou
 }
 
 /// The length of the record that the node at `p` is or will be.
-fn size_at(t: Txn, p: f.Ptr) -> usize {
+private fn size_at(t: Txn, p: f.Ptr) -> usize {
     if is_dirty(p) { return f.node_size(t.nodes[index(p)]) }
     p.len as usize
 }
@@ -318,7 +318,7 @@ fn size_at(t: Txn, p: f.Ptr) -> usize {
 /// tree any lower). `at_end`: the node grew at its end, so the next keys probably follow
 /// there too, and the lower part keeps all but the last entries, which leaves full nodes
 /// behind a run of ascending keys. Otherwise the split is near the middle, by bytes.
-fn split(inout t: Txn, cur: usize, at_end: bool) -> usize {
+private fn split(inout t: Txn, cur: usize, at_end: bool) -> usize {
     let n = t.nodes[cur].keys.len()
     let min: usize = if t.nodes[cur].leaf { 1 } else { 2 }
     let mut at = n - min
@@ -350,7 +350,7 @@ fn split(inout t: Txn, cur: usize, at_end: bool) -> usize {
 /// Appends the entries of node `from` to node `to` (its left neighbour under one parent).
 /// `sep` is the parent's key for `from`: in a branch it replaces the first key of `from`,
 /// which need not be a lower bound of its first child.
-fn merge(inout t: Txn, to: usize, from: usize, sep: List[u8]) {
+private fn merge(inout t: Txn, to: usize, from: usize, sep: List[u8]) {
     let mut src = t.nodes[from].copy()
     if !src.leaf { src.keys[0] = sep }
     t.nodes[to].keys.extend(src.keys)
@@ -365,7 +365,7 @@ fn merge(inout t: Txn, to: usize, from: usize, sep: List[u8]) {
 /// split, an empty one is taken out of its parent, a small one joins a neighbour when both
 /// fit in three quarters of a node; each of these changes the parent, which is looked at
 /// next. `at_end`: the change was an entry added at the end of `cur`.
-fn repair(inout t: Txn, s: Source, leaf: usize, path: List[usize], pos: List[usize], grew_at_end: bool) -> Result[bool, Fault] uses io {
+private fn repair(inout t: Txn, s: Source, leaf: usize, path: List[usize], pos: List[usize], grew_at_end: bool) -> Result[bool, Fault] uses io {
     let mut cur = leaf.copy()
     let mut level = path.len()
     let mut at_end = grew_at_end.copy()
@@ -444,7 +444,7 @@ fn repair(inout t: Txn, s: Source, leaf: usize, path: List[usize], pos: List[usi
 }
 
 /// Sets `key` to `value` with version `ver`. Whether the key was there before.
-pub(pkg) fn put(inout t: Txn, s: Source, key: List[u8], value: List[u8], ver: u64) -> Result[bool, Fault] uses io {
+internal fn put(inout t: Txn, s: Source, key: List[u8], value: List[u8], ver: u64) -> Result[bool, Fault] uses io {
     let val = if value.len() <= t.inline_max { f.Inline(value) } else { f.Fresh(value) }
     if t.root.off == 0 {
         let mut leaf = f.empty_leaf()
@@ -478,7 +478,7 @@ pub(pkg) fn put(inout t: Txn, s: Source, key: List[u8], value: List[u8], ver: u6
 
 /// Entry `i` of leaf `cur` is about to go: a value record it points to is no longer part
 /// of the tree.
-fn forget(inout t: Txn, cur: usize, i: usize) {
+private fn forget(inout t: Txn, cur: usize, i: usize) {
     let gone: u64 = match t.nodes[cur].vals[i] {
         f.Stored(p) => p.len as u64
         f.Inline(_) => 0
@@ -488,7 +488,7 @@ fn forget(inout t: Txn, cur: usize, i: usize) {
 }
 
 /// Removes `key`. Whether it was there.
-pub(pkg) fn remove(inout t: Txn, s: Source, key: List[u8]) -> Result[bool, Fault] uses io {
+internal fn remove(inout t: Txn, s: Source, key: List[u8]) -> Result[bool, Fault] uses io {
     if t.root.off == 0 { return Ok(false) }
     let mut path: List[usize] = List.new()
     let mut pos: List[usize] = List.new()
@@ -506,11 +506,11 @@ pub(pkg) fn remove(inout t: Txn, s: Source, key: List[u8]) -> Result[bool, Fault
 
 /// The records of one write, as they will be in the file from offset `base` on, and their
 /// sums (8 bytes each) for the commit record.
-pub(pkg) type Block = { out: List[u8], sums: List[u8], base: u64, salt: u64 }
+internal type Block = { out: List[u8], sums: List[u8], base: u64, salt: u64 }
 
-pub(pkg) fn block(base: u64, salt: u64) -> Block { Block(List.new(), List.new(), base, salt) }
+internal fn block(base: u64, salt: u64) -> Block { Block(List.new(), List.new(), base, salt) }
 
-fn store(inout b: Block, kind: u8, payload: List[u8]) -> f.Ptr {
+private fn store(inout b: Block, kind: u8, payload: List[u8]) -> f.Ptr {
     let off = b.base + (b.out.len() as u64)
     let sum = f.seal(inout b.out, kind, payload, off, b.salt)
     f.put64(inout b.sums, sum)
@@ -520,7 +520,7 @@ fn store(inout b: Block, kind: u8, payload: List[u8]) -> f.Ptr {
 /// Appends node `i` of the transaction to the block, after the nodes below it that are
 /// not in the file yet and after the values of its entries that are too long for a leaf.
 /// The result is where it will be.
-pub(pkg) fn emit(inout t: Txn, i: usize, inout b: Block) -> f.Ptr {
+internal fn emit(inout t: Txn, i: usize, inout b: Block) -> f.Ptr {
     let n = t.nodes[i].keys.len()
     if t.nodes[i].leaf {
         for j in 0..n {
@@ -554,7 +554,7 @@ pub(pkg) fn emit(inout t: Txn, i: usize, inout b: Block) -> f.Ptr {
 }
 
 /// Appends the transaction's tree to the block; the root's place (offset 0: an empty tree).
-pub(pkg) fn emit_root(inout t: Txn, inout b: Block) -> f.Ptr {
+internal fn emit_root(inout t: Txn, inout b: Block) -> f.Ptr {
     if !is_dirty(t.root) { return f.Ptr(t.root.off, t.root.len) }
     let r = index(t.root)
     emit(inout t, r, inout b)
@@ -564,16 +564,16 @@ pub(pkg) fn emit_root(inout t: Txn, inout b: Block) -> f.Ptr {
 
 /// What `audit` counted: node records, value records, entries, the bytes of all those
 /// records, and the number of levels.
-pub(pkg) type Audit = { nodes: u64, values: u64, entries: u64, bytes: u64, height: usize }
+internal type Audit = { nodes: u64, values: u64, entries: u64, bytes: u64, height: usize }
 
-pub(pkg) fn audit_new() -> Audit { Audit(0, 0, 0, 0, 0) }
+internal fn audit_new() -> Audit { Audit(0, 0, 0, 0, 0) }
 
 /// Reads every record of the subtree at `p` from the file (not the cache), checks each
 /// sum, and checks the tree's rules: keys ascending in every node and inside the bounds
 /// their parents give (`lo` included, `hi` excluded; a branch's first key is exempt, as
 /// nothing reads it), no empty node, every leaf at the same depth, every long value a
 /// value record.
-pub(pkg) fn audit(s: Source, p: f.Ptr, depth: usize, lo: Option[List[u8]], hi: Option[List[u8]], inout a: Audit) -> Result[bool, Fault] uses io {
+internal fn audit(s: Source, p: f.Ptr, depth: usize, lo: Option[List[u8]], hi: Option[List[u8]], inout a: Audit) -> Result[bool, Fault] uses io {
     let rec = read_record(s, p)?
     if rec[0] != f.LEAF && rec[0] != f.BRANCH { return Err(damaged("a record that should be a node is not one", p.off)) }
     let node = f.decode(rec)
@@ -630,21 +630,21 @@ pub(pkg) fn audit(s: Source, p: f.Ptr, depth: usize, lo: Option[List[u8]], hi: O
 // ---- building a tree from sorted entries (compaction)
 
 /// The entries waiting to become one branch node.
-pub(pkg) type Level = { keys: List[List[u8]], kids: List[f.Ptr], size: usize }
+internal type Level = { keys: List[List[u8]], kids: List[f.Ptr], size: usize }
 
 /// Writes a tree to `fd` from entries given in key order: full leaves first, each branch
 /// when the nodes below it fill it. `out` holds the records not written yet (they start at
 /// offset `pos`), so memory stays at about `FLUSH` bytes plus one node per level.
-pub(pkg) type Builder = { io: vfs.Io, fd: i32, pos: u64, out: List[u8], salt: u64, target: usize, leaf: f.Node, leaf_size: usize, levels: List[Level], live: u64, count: u64 }
+internal type Builder = { io: vfs.Io, fd: i32, pos: u64, out: List[u8], salt: u64, target: usize, leaf: f.Node, leaf_size: usize, levels: List[Level], live: u64, count: u64 }
 
-const FLUSH: usize = 1048576
+private const FLUSH: usize = 1048576
 
-pub(pkg) fn builder(io: vfs.Io, n: i32, pos: u64, salt: u64, target: usize) -> Builder {
+internal fn builder(io: vfs.Io, n: i32, pos: u64, salt: u64, target: usize) -> Builder {
     Builder(io, n, pos, List.new(), salt, target, f.empty_leaf(), 0, List.new(), 0, 0)
 }
 
 /// Writes what `out` holds.
-pub(pkg) fn flush(inout b: Builder) -> Result[bool, Fault] uses io {
+internal fn flush(inout b: Builder) -> Result[bool, Fault] uses io {
     if b.out.len() > 0 {
         write_exact(b.io, b.fd, b.out, b.pos)?
         b.pos += b.out.len() as u64
@@ -653,7 +653,7 @@ pub(pkg) fn flush(inout b: Builder) -> Result[bool, Fault] uses io {
     Ok(true)
 }
 
-fn keep(inout b: Builder, kind: u8, payload: List[u8]) -> Result[f.Ptr, Fault] uses io {
+private fn keep(inout b: Builder, kind: u8, payload: List[u8]) -> Result[f.Ptr, Fault] uses io {
     if b.out.len() >= FLUSH { flush(inout b)? }
     let off = b.pos + (b.out.len() as u64)
     let sum = f.seal(inout b.out, kind, payload, off, b.salt)
@@ -662,7 +662,7 @@ fn keep(inout b: Builder, kind: u8, payload: List[u8]) -> Result[f.Ptr, Fault] u
     Ok(p)
 }
 
-fn push_child(inout b: Builder, lvl: usize, key: List[u8], kid: f.Ptr) -> Result[bool, Fault] uses io {
+private fn push_child(inout b: Builder, lvl: usize, key: List[u8], kid: f.Ptr) -> Result[bool, Fault] uses io {
     if lvl == b.levels.len() { b.levels.push(Level(List.new(), List.new(), 0)) }
     let add = 16 + key.len()
     if b.levels[lvl].kids.len() >= 2 && f.OVERHEAD + 2 + b.levels[lvl].size + add > b.target {
@@ -675,7 +675,7 @@ fn push_child(inout b: Builder, lvl: usize, key: List[u8], kid: f.Ptr) -> Result
 }
 
 /// Writes the entries waiting at level `lvl` as one branch and gives it to the level above.
-fn close_level(inout b: Builder, lvl: usize) -> Result[bool, Fault] uses io {
+private fn close_level(inout b: Builder, lvl: usize) -> Result[bool, Fault] uses io {
     let mut node = f.empty_branch()
     node.keys = b.levels[lvl].keys.copy()
     node.kids = b.levels[lvl].kids.copy()
@@ -685,7 +685,7 @@ fn close_level(inout b: Builder, lvl: usize) -> Result[bool, Fault] uses io {
     push_child(inout b, lvl + 1, first, p)
 }
 
-fn close_leaf(inout b: Builder) -> Result[bool, Fault] uses io {
+private fn close_leaf(inout b: Builder) -> Result[bool, Fault] uses io {
     let node = b.leaf.copy()
     b.leaf = f.empty_leaf()
     b.leaf_size = 0
@@ -696,7 +696,7 @@ fn close_leaf(inout b: Builder) -> Result[bool, Fault] uses io {
 
 /// Adds the next entry (its key above every key added before). A `Stored` value must
 /// already be in the new file: `add_value` puts one there.
-pub(pkg) fn add(inout b: Builder, key: List[u8], ver: u64, val: f.Val) -> Result[bool, Fault] uses io {
+internal fn add(inout b: Builder, key: List[u8], ver: u64, val: f.Val) -> Result[bool, Fault] uses io {
     let add = match val {
         f.Inline(d) => 17 + key.len() + d.len()
         f.Stored(_) => 25 + key.len()
@@ -712,13 +712,13 @@ pub(pkg) fn add(inout b: Builder, key: List[u8], ver: u64, val: f.Val) -> Result
 }
 
 /// Writes a value record with these bytes.
-pub(pkg) fn add_value(inout b: Builder, data: List[u8]) -> Result[f.Ptr, Fault] uses io {
+internal fn add_value(inout b: Builder, data: List[u8]) -> Result[f.Ptr, Fault] uses io {
     keep(inout b, f.VALUE, data)
 }
 
 /// Writes the nodes still waiting; the root's place (offset 0 when nothing was added).
 /// The records are in `out` or the file; `flush` writes the rest.
-pub(pkg) fn finish(inout b: Builder) -> Result[f.Ptr, Fault] uses io {
+internal fn finish(inout b: Builder) -> Result[f.Ptr, Fault] uses io {
     if b.leaf.keys.len() > 0 { close_leaf(inout b)? }
     if b.levels.len() == 0 { return Ok(f.none()) }
     let mut lvl: usize = 0
@@ -732,7 +732,7 @@ pub(pkg) fn finish(inout b: Builder) -> Result[f.Ptr, Fault] uses io {
 
 /// Adds every entry of the tree at `p` (in the file of `s`) to the builder, in key order,
 /// copying long values into the new file.
-pub(pkg) fn copy_tree(s: Source, p: f.Ptr, inout b: Builder) -> Result[bool, Fault] uses io {
+internal fn copy_tree(s: Source, p: f.Ptr, inout b: Builder) -> Result[bool, Fault] uses io {
     if p.off == 0 { return Ok(true) }
     let rec = read_record(s, p)?
     if rec[0] != f.LEAF && rec[0] != f.BRANCH { return Err(damaged("a record that should be a node is not one", p.off)) }

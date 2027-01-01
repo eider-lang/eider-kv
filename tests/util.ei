@@ -6,9 +6,9 @@ import std.env
 import std.fs
 import kv
 
-pub type Rng = { s: u64 }
+type Rng = { s: u64 }
 
-pub fn rng(seed: u64) -> Rng { Rng(seed *% 2654435769 +% 88172645463325252) }
+fn rng(seed: u64) -> Rng { Rng(seed *% 2654435769 +% 88172645463325252) }
 
 impl Rng {
     /// xorshift64*
@@ -33,7 +33,7 @@ impl Rng {
 
 /// An empty directory for a test's store: `$KV_TEST_DIR/<name>` when that variable is set
 /// (to put the files on another file system), else `target/<name>`.
-pub fn fresh(name: str) -> List[u8] uses fs, io {
+fn fresh(name: str) -> List[u8] uses fs, io {
     let base = match env.get("KV_TEST_DIR".bytes()) {
         Some(d) => if d.len() > 0 { d } else { "target".bytes() }
         None => "target".bytes()
@@ -44,7 +44,7 @@ pub fn fresh(name: str) -> List[u8] uses fs, io {
     dir
 }
 
-pub fn text(b: List[u8]) -> String {
+fn text(b: List[u8]) -> String {
     match String.from_bytes(b) {
         Ok(s) => s
         Err(_) => String.from("<bytes>")
@@ -52,7 +52,7 @@ pub fn text(b: List[u8]) -> String {
 }
 
 /// "k" and `n` in `width` digits.
-pub fn key(n: u64, width: usize) -> List[u8] {
+fn key(n: u64, width: usize) -> List[u8] {
     let d = bytes.from_u64(n)
     let mut out = "k".bytes()
     let mut i = d.len()
@@ -65,9 +65,9 @@ pub fn key(n: u64, width: usize) -> List[u8] {
 }
 
 /// What a store should hold: entries in key order.
-pub type Model = { items: List[kv.Entry] }
+type Model = { items: List[kv.Entry] }
 
-pub fn model() -> Model { Model(List.new()) }
+fn model() -> Model { Model(List.new()) }
 
 impl Model {
     // the index of the first entry whose key is not below `k`
@@ -129,7 +129,7 @@ impl Model {
 
 /// Whether the store holds exactly the model's entries (keys, values and versions), by a
 /// full scan in both directions and its entry count.
-pub fn same(st: kv.Store, m: Model) -> bool uses io {
+fn same(st: kv.Store, m: Model) -> bool uses io {
     let fwd = match st.scan(kv.all()) {
         Ok(x) => x
         Err(_) => { return false }

@@ -13,7 +13,7 @@
 
 /// The prefix of every key of partition `pk`: `kv.prefix(keys.partition(pk))` selects the
 /// partition.
-pub fn partition(pk: List[u8]) -> List[u8] {
+fn partition(pk: List[u8]) -> List[u8] {
     let mut out: List[u8] = List.new()
     for b in pk {
         out.push(b)
@@ -25,14 +25,14 @@ pub fn partition(pk: List[u8]) -> List[u8] {
 }
 
 /// The key of the item with partition key `pk` and sort key `sk`.
-pub fn pair(pk: List[u8], sk: List[u8]) -> List[u8] {
+fn pair(pk: List[u8], sk: List[u8]) -> List[u8] {
     let mut out = partition(pk)
     out.extend(sk)
     out
 }
 
 /// The partition key and the sort key of a key made by `pair`; `None` for other bytes.
-pub fn split(key: List[u8]) -> Option[(List[u8], List[u8])] {
+fn split(key: List[u8]) -> Option[(List[u8], List[u8])] {
     let mut pk: List[u8] = List.new()
     let mut i: usize = 0
     while i < key.len() {

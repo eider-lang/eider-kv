@@ -33,53 +33,53 @@ import std.random
 import std.time
 
 // the kinds of operations (`inject`'s `kind`; ANY: every kind)
-pub(pkg) const ANY: i32 = 0
-pub(pkg) const OPEN: i32 = 1
-pub(pkg) const READ: i32 = 2
-pub(pkg) const WRITE: i32 = 3
-pub(pkg) const SYNC: i32 = 4
-pub(pkg) const TRUNCATE: i32 = 5
-pub(pkg) const RENAME: i32 = 6
-pub(pkg) const REMOVE: i32 = 7
-pub(pkg) const SYNC_DIR: i32 = 8
-pub(pkg) const STAT: i32 = 9
-pub(pkg) const LOCK: i32 = 10
-pub(pkg) const KINDS: usize = 11
+internal const ANY: i32 = 0
+internal const OPEN: i32 = 1
+internal const READ: i32 = 2
+internal const WRITE: i32 = 3
+internal const SYNC: i32 = 4
+internal const TRUNCATE: i32 = 5
+internal const RENAME: i32 = 6
+internal const REMOVE: i32 = 7
+internal const SYNC_DIR: i32 = 8
+internal const STAT: i32 = 9
+internal const LOCK: i32 = 10
+internal const KINDS: usize = 11
 
 // what a fault does
 /// The operation fails and does nothing.
-pub(pkg) const FAIL: i32 = 1
+internal const FAIL: i32 = 1
 /// A read or a write does half of what was asked and says so (other operations: as FAIL).
-pub(pkg) const SHORT: i32 = 2
+internal const SHORT: i32 = 2
 /// The disk is full: the first write hit does half and says so, the later ones fail
 /// (other operations: as FAIL).
-pub(pkg) const NOSPACE: i32 = 3
-const FULL: i32 = 4
-const HALTED: i32 = 9
+internal const NOSPACE: i32 = 3
+private const FULL: i32 = 4
+private const HALTED: i32 = 9
 
 /// A fault: after `skip` operations of `kind` have passed, the next `left` of them fail
 /// the way `mode` says.
-type Fault = { kind: i32, skip: u64, mode: i32, left: u64, hits: u64 }
+private type Fault = { kind: i32, skip: u64, mode: i32, left: u64, hits: u64 }
 
 /// A change to a file that no fsync has covered yet.
-type Pend = | Wrote(id: u64, off: u64, data: List[u8]) | Cut(id: u64, len: u64)
+private type Pend = | Wrote(id: u64, off: u64, data: List[u8]) | Cut(id: u64, len: u64)
 
 /// A file: its name as the process sees it (`linked`: it has one), its name and bytes as
 /// a power loss would leave them (`on_disk`: it has a name there), and its unsynced changes.
-type Node = { path: List[u8], linked: bool, disk_path: List[u8], on_disk: bool, disk: List[u8], pending: List[Pend] }
+private type Node = { path: List[u8], linked: bool, disk_path: List[u8], on_disk: bool, disk: List[u8], pending: List[Pend] }
 
 /// A change to the directory that no fsync of it has covered yet: 1 a new file `node`
 /// named `path`, 2 `node` removed, 3 `node` renamed to `path`, replacing `other` (-1: none).
-type DirOp = { id: u64, what: i32, node: usize, path: List[u8], other: i64 }
+private type DirOp = { id: u64, what: i32, node: usize, path: List[u8], other: i64 }
 
-type Sim = { nodes: List[Node], fds: Map[i32, usize], dir: List[DirOp], faults: List[Fault], ops: u64, next_id: u64, halted: bool, halt_at: u64, fired: List[i32], counts: List[u64], sync_ms: i64 }
+private type Sim = { nodes: List[Node], fds: Map[i32, usize], dir: List[DirOp], faults: List[Fault], ops: u64, next_id: u64, halted: bool, halt_at: u64, fired: List[i32], counts: List[u64], sync_ms: i64 }
 
 /// How the store reaches its files: `sim` is `None` for the operating system alone.
-pub(pkg) type Io = { sim: Option[Mutex[Sim]] }
+internal type Io = { sim: Option[Mutex[Sim]] }
 
-pub(pkg) fn real() -> Io { Io(None) }
+internal fn real() -> Io { Io(None) }
 
-pub(pkg) fn faulty() -> Io {
+internal fn faulty() -> Io {
     let mut counts: List[u64] = List.new()
     for k in 0..KINDS { counts.push(0) }
     Io(Some(Mutex.new(Sim(List.new(), Map.new(), List.new(), List.new(), 0, 1, false, 0, List.new(), counts, 0))))
@@ -88,7 +88,7 @@ pub(pkg) fn faulty() -> Io {
 // ---- what the tests set and read
 
 /// After `skip` more operations of `kind`, the next `count` of them fail as `mode` says.
-pub(pkg) fn inject(io: Io, kind: i32, skip: u64, mode: i32, count: u64) {
+internal fn inject(io: Io, kind: i32, skip: u64, mode: i32, count: u64) {
     match io.sim {
         Some(m) => { m.modify(|inout s: Sim| -> bool {
             s.faults.push(Fault(kind, skip, mode, count, 0))
@@ -99,7 +99,7 @@ pub(pkg) fn inject(io: Io, kind: i32, skip: u64, mode: i32, count: u64) {
 }
 
 /// The process stops: after `n` more operations, every operation fails and changes nothing.
-pub(pkg) fn halt_after(io: Io, n: u64) {
+internal fn halt_after(io: Io, n: u64) {
     match io.sim {
         Some(m) => { m.modify(|inout s: Sim| -> bool {
             if n == 0 { s.halted = true } else { s.halt_at = s.ops + n }
@@ -110,7 +110,7 @@ pub(pkg) fn halt_after(io: Io, n: u64) {
 }
 
 /// Takes every fault and a halt away.
-pub(pkg) fn clear(io: Io) {
+internal fn clear(io: Io) {
     match io.sim {
         Some(m) => { m.modify(|inout s: Sim| -> bool {
             s.faults = List.new()
@@ -123,7 +123,7 @@ pub(pkg) fn clear(io: Io) {
 }
 
 /// The number of operations so far.
-pub(pkg) fn ops(io: Io) -> u64 {
+internal fn ops(io: Io) -> u64 {
     match io.sim {
         Some(m) => m.modify(|inout s: Sim| -> u64 { s.ops })
         None => 0
@@ -132,7 +132,7 @@ pub(pkg) fn ops(io: Io) -> u64 {
 
 /// The kinds of the operations that faults have hit since the last call, in order (a halt
 /// is not among them).
-pub(pkg) fn fired(io: Io) -> List[i32] {
+internal fn fired(io: Io) -> List[i32] {
     match io.sim {
         Some(m) => m.modify(|inout s: Sim| -> List[i32] {
             let out = s.fired.copy()
@@ -145,7 +145,7 @@ pub(pkg) fn fired(io: Io) -> List[i32] {
 
 /// Every fsync of a file takes `ms` milliseconds longer from now on (so that a test's
 /// writers pile up behind one).
-pub(pkg) fn slow_sync(io: Io, ms: i64) {
+internal fn slow_sync(io: Io, ms: i64) {
     match io.sim {
         Some(m) => { m.modify(|inout s: Sim| -> bool {
             s.sync_ms = ms
@@ -157,7 +157,7 @@ pub(pkg) fn slow_sync(io: Io, ms: i64) {
 
 /// The length of the file at `path` as a power loss would leave it now (what was synced
 /// of it; 0 for a file the Sim does not know or whose name is not on disk).
-pub(pkg) fn on_disk(io: Io, path: List[u8]) -> u64 {
+internal fn on_disk(io: Io, path: List[u8]) -> u64 {
     match io.sim {
         Some(m) => m.modify(|inout s: Sim| -> u64 {
             for n in s.nodes {
@@ -170,21 +170,21 @@ pub(pkg) fn on_disk(io: Io, path: List[u8]) -> u64 {
 }
 
 /// The number of operations of `kind` so far.
-pub(pkg) fn count(io: Io, kind: i32) -> u64 {
+internal fn count(io: Io, kind: i32) -> u64 {
     match io.sim {
         Some(m) => m.modify(|inout s: Sim| -> u64 { s.counts[kind as usize] })
         None => 0
     }
 }
 
-pub(pkg) fn halted(io: Io) -> bool {
+internal fn halted(io: Io) -> bool {
     match io.sim {
         Some(m) => m.modify(|inout s: Sim| -> bool { s.halted })
         None => false
     }
 }
 
-pub(pkg) fn kind_name(kind: i32) -> str {
+internal fn kind_name(kind: i32) -> str {
     if kind == OPEN { return "open" }
     if kind == READ { return "read" }
     if kind == WRITE { return "write" }
@@ -202,7 +202,7 @@ pub(pkg) fn kind_name(kind: i32) -> str {
 
 /// Counts one operation of `kind` and says what happens to it: 0 (it goes ahead), FAIL,
 /// SHORT, FULL (a write to a full disk) or HALTED.
-fn decide(inout s: Sim, kind: i32) -> i32 {
+private fn decide(inout s: Sim, kind: i32) -> i32 {
     if s.halted { return HALTED }
     s.ops += 1
     s.counts[kind as usize] += 1
@@ -228,12 +228,12 @@ fn decide(inout s: Sim, kind: i32) -> i32 {
     how
 }
 
-fn refused(what: str, how: i32) -> ioerror.Error {
+private fn refused(what: str, how: i32) -> ioerror.Error {
     let why = if how == HALTED { "the process has stopped" } else { "Input/output error" }
     ioerror.new(ioerror.Other, "{what}: {why} (injected)")
 }
 
-fn find(s: Sim, path: List[u8]) -> i64 {
+private fn find(s: Sim, path: List[u8]) -> i64 {
     for i in 0..s.nodes.len() {
         if s.nodes[i].linked && s.nodes[i].path == path { return i as i64 }
     }
@@ -241,7 +241,7 @@ fn find(s: Sim, path: List[u8]) -> i64 {
 }
 
 /// Writes `data` at `off` into the image `img` (zeros fill a gap).
-fn patch(inout img: List[u8], off: u64, data: List[u8]) {
+private fn patch(inout img: List[u8], off: u64, data: List[u8]) {
     let at = off as usize
     while img.len() < at { img.push(0) }
     for i in 0..data.len() {
@@ -249,7 +249,7 @@ fn patch(inout img: List[u8], off: u64, data: List[u8]) {
     }
 }
 
-fn cut(inout img: List[u8], len: u64) {
+private fn cut(inout img: List[u8], len: u64) {
     let n = len as usize
     if img.len() > n { img.truncate(n) }
     while img.len() < n { img.push(0) }
@@ -257,7 +257,7 @@ fn cut(inout img: List[u8], len: u64) {
 
 /// The unsynced changes of node `i` up to `upto` leave the list: into the image when
 /// `keep`, else nowhere.
-fn settle(inout s: Sim, i: usize, upto: u64, keep: bool) {
+private fn settle(inout s: Sim, i: usize, upto: u64, keep: bool) {
     let mut rest: List[Pend] = List.new()
     let pend = s.nodes[i].pending.copy()
     s.nodes[i].pending = List.new()
@@ -277,7 +277,7 @@ fn settle(inout s: Sim, i: usize, upto: u64, keep: bool) {
     s.nodes[i].pending = rest
 }
 
-fn apply_dir(inout s: Sim, op: DirOp) {
+private fn apply_dir(inout s: Sim, op: DirOp) {
     if op.what == 2 {
         s.nodes[op.node].on_disk = false
         return
@@ -287,7 +287,7 @@ fn apply_dir(inout s: Sim, op: DirOp) {
     s.nodes[op.node].on_disk = true
 }
 
-fn next_id(inout s: Sim) -> u64 {
+private fn next_id(inout s: Sim) -> u64 {
     let id = s.next_id
     s.next_id += 1
     id
@@ -296,7 +296,7 @@ fn next_id(inout s: Sim) -> u64 {
 // ---- the operations
 
 /// Opens `path` (`flags` and `mode` as `fd.open`). The caller owns the descriptor.
-pub(pkg) fn open(io: Io, path: List[u8], flags: i32, mode: i32) -> Result[i32, ioerror.Error] uses fs {
+internal fn open(io: Io, path: List[u8], flags: i32, mode: i32) -> Result[i32, ioerror.Error] uses fs {
     let m = match io.sim {
         None => { return fd.open(path, flags, mode) }
         Some(m) => m
@@ -334,7 +334,7 @@ pub(pkg) fn open(io: Io, path: List[u8], flags: i32, mode: i32) -> Result[i32, i
     Ok(n)
 }
 
-pub(pkg) fn close(io: Io, n: i32) -> Result[bool, ioerror.Error] uses io {
+internal fn close(io: Io, n: i32) -> Result[bool, ioerror.Error] uses io {
     match io.sim {
         Some(m) => { m.modify(|inout s: Sim| -> bool { s.fds.remove(n) }) }
         None => {}
@@ -343,7 +343,7 @@ pub(pkg) fn close(io: Io, n: i32) -> Result[bool, ioerror.Error] uses io {
 }
 
 /// Up to `max` bytes at `off`; empty at the end of the file.
-pub(pkg) fn read_at(io: Io, n: i32, max: usize, off: u64) -> Result[List[u8], ioerror.Error] uses io {
+internal fn read_at(io: Io, n: i32, max: usize, off: u64) -> Result[List[u8], ioerror.Error] uses io {
     let m = match io.sim {
         None => { return fd.read_at(n, max as i64, off as i64) }
         Some(m) => m
@@ -355,7 +355,7 @@ pub(pkg) fn read_at(io: Io, n: i32, max: usize, off: u64) -> Result[List[u8], io
 }
 
 /// Writes `data` at `off`; the number of bytes written, which may be fewer.
-pub(pkg) fn write_at(io: Io, n: i32, data: List[u8], off: u64) -> Result[usize, ioerror.Error] uses io {
+internal fn write_at(io: Io, n: i32, data: List[u8], off: u64) -> Result[usize, ioerror.Error] uses io {
     let m = match io.sim {
         None => {
             let k = fd.write_at(n, data, off as i64)?
@@ -385,7 +385,7 @@ pub(pkg) fn write_at(io: Io, n: i32, data: List[u8], off: u64) -> Result[usize, 
 
 /// fsync (`data_only`: fdatasync). An error means that what was written since the last
 /// successful sync may never reach the disk, whatever a later sync says.
-pub(pkg) fn sync(io: Io, n: i32, data_only: bool) -> Result[bool, ioerror.Error] uses fs, clock {
+internal fn sync(io: Io, n: i32, data_only: bool) -> Result[bool, ioerror.Error] uses fs, clock {
     let m = match io.sim {
         None => { return if data_only { fd.sync_data(n) } else { fd.sync(n) } }
         Some(m) => m
@@ -413,7 +413,7 @@ pub(pkg) fn sync(io: Io, n: i32, data_only: bool) -> Result[bool, ioerror.Error]
     r
 }
 
-pub(pkg) fn truncate(io: Io, n: i32, len: u64) -> Result[bool, ioerror.Error] uses fs {
+internal fn truncate(io: Io, n: i32, len: u64) -> Result[bool, ioerror.Error] uses fs {
     let m = match io.sim {
         None => { return fd.truncate(n, len as i64) }
         Some(m) => m
@@ -435,7 +435,7 @@ pub(pkg) fn truncate(io: Io, n: i32, len: u64) -> Result[bool, ioerror.Error] us
 }
 
 /// The file's length.
-pub(pkg) fn size(io: Io, n: i32) -> Result[u64, ioerror.Error] uses fs {
+internal fn size(io: Io, n: i32) -> Result[u64, ioerror.Error] uses fs {
     match io.sim {
         Some(m) => {
             let how = m.modify(|inout s: Sim| -> i32 { decide(inout s, STAT) })
@@ -448,7 +448,7 @@ pub(pkg) fn size(io: Io, n: i32) -> Result[u64, ioerror.Error] uses fs {
 
 /// A lock on the whole file (flock), exclusive or shared, without waiting: false when
 /// another open file holds one that excludes it.
-pub(pkg) fn lock(io: Io, n: i32, exclusive: bool) -> Result[bool, ioerror.Error] uses fs {
+internal fn lock(io: Io, n: i32, exclusive: bool) -> Result[bool, ioerror.Error] uses fs {
     match io.sim {
         Some(m) => {
             let how = m.modify(|inout s: Sim| -> i32 { decide(inout s, LOCK) })
@@ -459,7 +459,7 @@ pub(pkg) fn lock(io: Io, n: i32, exclusive: bool) -> Result[bool, ioerror.Error]
     fd.lock(n, exclusive, false)
 }
 
-pub(pkg) fn rename(io: Io, from: List[u8], to: List[u8]) -> Result[bool, ioerror.Error] uses fs {
+internal fn rename(io: Io, from: List[u8], to: List[u8]) -> Result[bool, ioerror.Error] uses fs {
     let m = match io.sim {
         None => { return fs.rename(from, to) }
         Some(m) => m
@@ -482,7 +482,7 @@ pub(pkg) fn rename(io: Io, from: List[u8], to: List[u8]) -> Result[bool, ioerror
 }
 
 /// Removes the file at `path`; one that is not there is not an error.
-pub(pkg) fn remove(io: Io, path: List[u8]) -> Result[bool, ioerror.Error] uses fs {
+internal fn remove(io: Io, path: List[u8]) -> Result[bool, ioerror.Error] uses fs {
     let m = match io.sim {
         None => { return fs.remove_all(path) }
         Some(m) => m
@@ -503,7 +503,7 @@ pub(pkg) fn remove(io: Io, path: List[u8]) -> Result[bool, ioerror.Error] uses f
 }
 
 /// fsync of the directory `dir`: the names of the files in it are on disk afterwards.
-pub(pkg) fn sync_dir(io: Io, dir: List[u8]) -> Result[bool, ioerror.Error] uses fs, io {
+internal fn sync_dir(io: Io, dir: List[u8]) -> Result[bool, ioerror.Error] uses fs, io {
     let mut upto: u64 = 0
     match io.sim {
         Some(m) => {
@@ -537,7 +537,7 @@ pub(pkg) fn sync_dir(io: Io, dir: List[u8]) -> Result[bool, ioerror.Error] uses 
 
 /// The random number in a new file's header. The Sim gives the same numbers in every run,
 /// so a test's files, and with them the operations recovery makes, are the same each time.
-pub(pkg) fn salt(io: Io) -> Result[u64, ioerror.Error] uses io {
+internal fn salt(io: Io) -> Result[u64, ioerror.Error] uses io {
     match io.sim {
         Some(m) => Ok(m.modify(|inout s: Sim| -> u64 { next_id(inout s) *% 11400714785074694791 +% 1 }))
         None => random.next_u64()
@@ -547,12 +547,12 @@ pub(pkg) fn salt(io: Io) -> Result[u64, ioerror.Error] uses io {
 // ---- a power loss
 
 /// A file to put in place after a crash.
-type Left = { path: List[u8], data: List[u8] }
+private type Left = { path: List[u8], data: List[u8] }
 
 /// What `crash` has to do to the real directory: the names to remove, the files to write.
-type Wreck = { gone: List[List[u8]], left: List[Left] }
+private type Wreck = { gone: List[List[u8]], left: List[Left] }
 
-fn next(inout x: u64) -> u64 {
+private fn next(inout x: u64) -> u64 {
     x = x ^ (x >> 12)
     x = x ^ (x << 25)
     x = x ^ (x >> 27)
@@ -563,7 +563,7 @@ fn next(inout x: u64) -> u64 {
 /// the disk kept of it (the module comment says what that is for `seed` 0 and otherwise).
 /// Faults and a halt are cleared. Descriptors opened before are those of a dead process:
 /// drop the store that holds them.
-pub(pkg) fn crash(io: Io, seed: u64) uses fs {
+internal fn crash(io: Io, seed: u64) uses fs {
     let m = match io.sim {
         None => { return }
         Some(m) => m
