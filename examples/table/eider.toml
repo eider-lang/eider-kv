@@ -1,7 +1,7 @@
 [package]
 name = "table"
 version = "0.1.0"
-eider = "0.13"
+eider = "0.14"
 main = "main.ei"
 description = "An example: state shaped like a DynamoDB table (partition key, sort key, item versions, conditional writes, queries, transactions) in eider-kv"
 
